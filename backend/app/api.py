@@ -596,7 +596,18 @@ async def _ingest_board(
             )
             existing.description = item["description"]
             existing.employment_type = item.get("employment_type")
-            existing.published_at = parse_datetime(item.get("published_at"))
+            published_at = parse_datetime(item.get("published_at"))
+            if published_at is not None:
+                existing.published_at = published_at
+            for field in (
+                "experience_text", "min_experience_years", "education_text",
+                "required_skills", "salary_min_monthly_inr", "salary_max_monthly_inr",
+                "stipend_monthly_inr", "compensation_disclosed", "bond_months",
+                "bond_penalty_inr",
+            ):
+                value = item.get(field)
+                if value is not None and (field != "required_skills" or value):
+                    setattr(existing, field, value)
             duplicates += 1
             continue
 
@@ -608,7 +619,18 @@ async def _ingest_board(
             external_id=item["external_id"], source_url=item["source_url"],
             title=item["title"], company_name=company_label, location=location,
             remote=remote, remote_countries=remote_countries,
-            employment_type=item.get("employment_type"), description=item["description"],
+            employment_type=item.get("employment_type"),
+            experience_text=item.get("experience_text"),
+            min_experience_years=item.get("min_experience_years"),
+            education_text=item.get("education_text"),
+            required_skills=item.get("required_skills") or [],
+            salary_min_monthly_inr=item.get("salary_min_monthly_inr"),
+            salary_max_monthly_inr=item.get("salary_max_monthly_inr"),
+            stipend_monthly_inr=item.get("stipend_monthly_inr"),
+            compensation_disclosed=bool(item.get("compensation_disclosed", False)),
+            bond_months=item.get("bond_months"),
+            bond_penalty_inr=item.get("bond_penalty_inr"),
+            description=item["description"],
             published_at=parse_datetime(item.get("published_at")), active=True, last_verified_at=now,
         ))
         inserted += 1

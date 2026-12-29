@@ -189,6 +189,7 @@ def test_automatic_mode_shortlists_only_verified_eligible_jobs(client: TestClien
     client.get("/api/account/me", headers=headers)
     profile = client.put("/api/profile", headers=headers, json={
         "education": [{"degree": "M.Sc. Computer Science", "institution": "SPPU"}],
+        "skills": ["Python", "FastAPI"],
         "total_experience_years": 0,
         "preferences": {
             "search_mode": "automatic",
@@ -210,6 +211,7 @@ def test_automatic_mode_shortlists_only_verified_eligible_jobs(client: TestClien
             "location": "Pune, India",
             "source_url": "https://jobs.example.test/auto-backend",
             "description": "New graduate role. M.Sc. Computer Science degree required.",
+            "required_skills": ["Python", "FastAPI"],
             "published_at": datetime.now(timezone.utc).isoformat(),
         }]
 
