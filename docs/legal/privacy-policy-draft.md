@@ -16,7 +16,7 @@ This draft describes intended processing by NustMail, a job-search workspace. It
 
 Depending on the features a person uses, NustMail may process:
 - Account email, Firebase user identifier, email-verification and account status.
-- Candidate profile, education, skills, preferences, resume files and other content the user submits.
+- Candidate profile, education, skills, preferences, resume files and other content the user submits. The current planned Free cap is 25 MiB total PDF attachment storage per account, with a 5 MiB maximum per PDF.
 - Saved job boards, matching results, application status, notes, status history and follow-up reminders.
 - Company research, source URLs and recruiter contact details entered by the user.
 - Email drafts, recipient addresses, sent-message identifiers, reply metadata and uploaded resume attachments.
@@ -41,7 +41,7 @@ Draft generation currently uses local deterministic templates and does not call 
 
 ## 6. Gmail permissions
 
-If the user connects Gmail, NustMail requests limited OAuth scopes for sending and reading message/thread metadata needed to sync replies. NustMail must explain the permissions before authorization, store tokens encrypted, restrict access to the account owner, provide disconnect/revocation controls, and avoid reading unrelated message content. The exact Google API behavior and scope verification must be confirmed before public launch.
+If the user connects Gmail, NustMail requests limited OAuth scopes for sending and reading message/thread metadata needed to sync replies. When an account is deleted, NustMail first attempts to revoke its Google OAuth grant; if Google cannot confirm revocation, deletion is paused and the user is asked to retry or revoke access through Google. NustMail must explain the permissions before authorization, store tokens encrypted, restrict access to the account owner, provide disconnect/revocation controls, and avoid reading unrelated message content. The exact Google API behavior and scope verification must be confirmed before public launch.
 
 ## 7. Sharing and sale
 
