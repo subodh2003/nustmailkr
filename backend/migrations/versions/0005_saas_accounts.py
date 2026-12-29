@@ -1,7 +1,11 @@
-"""Add account records and tenant ownership to personal data."""
+"""Add account records and tenant ownership to personal data.
 
-from alembic import op
+Earlier bootstrap migrations call Base.metadata.create_all(), so this revision
+must also tolerate the account schema already being present on a fresh install.
+"""
+
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0005_saas_accounts"
 down_revision = "0004_gmail_resume_oauth"
@@ -9,86 +13,72 @@ branch_labels = None
 depends_on = None
 
 
-def _add_owner(table: str) -> None:
-    with op.batch_alter_table(table) as batch:
-        batch.add_column(sa.Column("owner_id", sa.String(length=128), nullable=True))
-    op.execute(sa.text(f"UPDATE {table} SET owner_id = 'legacy' WHERE owner_id IS NULL"))
-    with op.batch_alter_table(table) as batch:
-        batch.alter_column("owner_id", existing_type=sa.String(length=128), nullable=False)
+def _table_columns(bind, table: str) -> dict:
+    return {column["name"]: column for column in sa.inspect(bind).get_columns(table)}
+
+
+def _ensure_owner(table: str) -> None:
+    bind = op.get_bind()
+    columns = _table_columns(bind, table)
+    if "owner_id" not in columns:
+        with op.batch_alter_table(table) as batch:
+            batch.add_column(sa.Column("owner_id", sa.String(length=128), nullable=True))
+        op.execute(sa.text(f"UPDATE {table} SET owner_id = 'legacy' WHERE owner_id IS NULL"))
+        with op.batch_alter_table(table) as batch:
+            batch.alter_column(
+                "owner_id", existing_type=sa.String(length=128), nullable=False
+            )
+
+
+def _ensure_unique(table: str, name: str, columns: list[str]) -> None:
+    bind = op.get_bind()
+    existing = {
+        tuple(item.get("column_names") or ())
+        for item in sa.inspect(bind).get_unique_constraints(table)
+    }
+    if tuple(columns) not in existing:
+        with op.batch_alter_table(table) as batch:
+            batch.create_unique_constraint(name, columns)
 
 
 def upgrade() -> None:
-    op.create_table(
-        "user_accounts",
-        sa.Column("uid", sa.String(length=128), primary_key=True),
-        sa.Column("email", sa.String(length=320), nullable=False),
-        sa.Column("email_verified", sa.Boolean(), nullable=False, server_default=sa.false()),
-        sa.Column("plan", sa.String(length=24), nullable=False, server_default="free"),
-        sa.Column("status", sa.String(length=24), nullable=False, server_default="active"),
-        sa.Column("terms_version", sa.String(length=32), nullable=True),
-        sa.Column("terms_accepted_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("privacy_version", sa.String(length=32), nullable=True),
-        sa.Column("privacy_accepted_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+    bind = op.get_bind()
+    tables = set(sa.inspect(bind).get_table_names())
+    if "user_accounts" not in tables:
+        op.create_table(
+            "user_accounts",
+            sa.Column("uid", sa.String(length=128), primary_key=True),
+            sa.Column("email", sa.String(length=320), nullable=False),
+            sa.Column("email_verified", sa.Boolean(), nullable=False, server_default=sa.false()),
+            sa.Column("plan", sa.String(length=24), nullable=False, server_default="free"),
+            sa.Column("status", sa.String(length=24), nullable=False, server_default="active"),
+            sa.Column("terms_version", sa.String(length=32), nullable=True),
+            sa.Column("terms_accepted_at", sa.DateTime(timezone=True), nullable=True),
+            sa.Column("privacy_version", sa.String(length=32), nullable=True),
+            sa.Column("privacy_accepted_at", sa.DateTime(timezone=True), nullable=True),
+            sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+            sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        )
+
+    indexes = {item["name"] for item in sa.inspect(bind).get_indexes("user_accounts")}
+    if "ix_user_accounts_email" not in indexes:
+        op.create_index("ix_user_accounts_email", "user_accounts", ["email"])
+
+    for table in (
+        "company_research", "recruiter_contacts", "email_drafts",
+        "oauth_states", "job_sources", "applications", "integration_accounts",
+    ):
+        _ensure_owner(table)
+
+    _ensure_unique("job_sources", "uq_source_owner_kind_board", ["owner_id", "kind", "board_key"])
+    _ensure_unique("applications", "uq_application_owner_job", ["owner_id", "job_id"])
+    _ensure_unique(
+        "integration_accounts", "uq_integration_owner_provider_account",
+        ["owner_id", "provider", "account_email"],
     )
-    op.create_index("ix_user_accounts_email", "user_accounts", ["email"])
-
-    _add_owner("company_research")
-    _add_owner("recruiter_contacts")
-    _add_owner("email_drafts")
-    _add_owner("oauth_states")
-
-    with op.batch_alter_table("job_sources") as batch:
-        batch.add_column(sa.Column("owner_id", sa.String(length=128), nullable=True))
-        batch.drop_constraint("uq_source_kind_board", type_="unique")
-        batch.create_unique_constraint(
-            "uq_source_owner_kind_board", ["owner_id", "kind", "board_key"]
-        )
-    op.execute(sa.text("UPDATE job_sources SET owner_id = 'legacy' WHERE owner_id IS NULL"))
-    with op.batch_alter_table("job_sources") as batch:
-        batch.alter_column("owner_id", existing_type=sa.String(length=128), nullable=False)
-
-    with op.batch_alter_table("applications", naming_convention={
-        "uq": "uq_%(table_name)s_%(column_0_name)s"
-    }) as batch:
-        batch.add_column(sa.Column("owner_id", sa.String(length=128), nullable=True))
-        batch.drop_constraint("uq_applications_job_id", type_="unique")
-        batch.create_unique_constraint("uq_application_owner_job", ["owner_id", "job_id"])
-    op.execute(sa.text("UPDATE applications SET owner_id = 'legacy' WHERE owner_id IS NULL"))
-    with op.batch_alter_table("applications") as batch:
-        batch.alter_column("owner_id", existing_type=sa.String(length=128), nullable=False)
-
-    with op.batch_alter_table("integration_accounts") as batch:
-        batch.add_column(sa.Column("owner_id", sa.String(length=128), nullable=True))
-        batch.drop_constraint("uq_integration_provider_account", type_="unique")
-        batch.create_unique_constraint(
-            "uq_integration_owner_provider_account", ["owner_id", "provider", "account_email"]
-        )
-    op.execute(sa.text("UPDATE integration_accounts SET owner_id = 'legacy' WHERE owner_id IS NULL"))
-    with op.batch_alter_table("integration_accounts") as batch:
-        batch.alter_column("owner_id", existing_type=sa.String(length=128), nullable=False)
 
 
 def downgrade() -> None:
-    with op.batch_alter_table("integration_accounts") as batch:
-        batch.drop_constraint("uq_integration_owner_provider_account", type_="unique")
-        batch.drop_column("owner_id")
-        batch.create_unique_constraint(
-            "uq_integration_provider_account", ["provider", "account_email"]
-        )
-    with op.batch_alter_table("applications", naming_convention={
-        "uq": "uq_%(table_name)s_%(column_0_name)s"
-    }) as batch:
-        batch.drop_constraint("uq_application_owner_job", type_="unique")
-        batch.drop_column("owner_id")
-        batch.create_unique_constraint("uq_applications_job_id", ["job_id"])
-    with op.batch_alter_table("job_sources") as batch:
-        batch.drop_constraint("uq_source_owner_kind_board", type_="unique")
-        batch.drop_column("owner_id")
-        batch.create_unique_constraint("uq_source_kind_board", ["kind", "board_key"])
-    for table in ("company_research", "recruiter_contacts", "email_drafts", "oauth_states"):
-        with op.batch_alter_table(table) as batch:
-            batch.drop_column("owner_id")
-    op.drop_index("ix_user_accounts_email", table_name="user_accounts")
-    op.drop_table("user_accounts")
+    # Personal records are deliberately retained; removing tenant identifiers
+    # would make a rollback unsafe for a multi-account database.
+    pass
