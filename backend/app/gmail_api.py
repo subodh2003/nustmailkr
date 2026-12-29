@@ -248,7 +248,7 @@ async def upload_resume(
     if int(storage_used) - current_size + len(content) > storage_limit:
         raise HTTPException(
             status_code=413,
-            detail="Your free account resume storage limit (25 MiB total) has been reached. Replace an existing attachment or remove a draft before uploading another resume.",
+            detail="Your free account resume storage limit (25 MiB total) has been reached. Replace an existing attachment with a smaller PDF to free space before uploading another resume.",
         )
     if not content.startswith(b"%PDF-"):
         raise HTTPException(status_code=415, detail="Upload a valid PDF resume.")
