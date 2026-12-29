@@ -8,6 +8,7 @@ NustMail is a free-first, multi-user job-search workspace. Each user has a priva
 - There are no mandatory paid API keys for users.
 - No central OpenAI key is configured. Drafts currently use deterministic templates; shared cloud AI is disabled until a provider's free terms, quotas and hard-stop behavior are verified.
 - No paid fallback, surprise billing, silent upgrade or automatic paid service is allowed.
+- Initial Free plan caps: 50 active application records and 5 Gmail sends per account per UTC day. These caps are visible and enforced server-side; closed/rejected applications no longer count as active. Caps can be revised only with clear notice and still do not trigger payments.
 - Usage limits must be visible and enforced by stopping the affected feature at the configured cap. If a provider quota is exhausted, the feature pauses; template-based drafting remains available.
 - Each user connects their own Gmail account. Sending requires an approved draft, verified recipient and uploaded PDF.
 - Never launch production while the Privacy Policy and Terms of Service remain marked DRAFT.
@@ -38,6 +39,8 @@ Backend environment:
 - FIREBASE_PROJECT_ID
 - FIREBASE_SERVICE_ACCOUNT_JSON (private service-account JSON; never commit or expose it)
 - TERMS_VERSION and PRIVACY_VERSION (must match frontend values and final published documents)
+- FREE_DAILY_EMAIL_LIMIT (initial Free cap: 5 per account per UTC day)
+- FREE_ACTIVE_APPLICATION_LIMIT (initial Free cap: 50 active applications per account)
 - APP_ACCESS_TOKEN (server-side scheduler secret only)
 - DATABASE_URL
 - APP_SECRET_KEY and TOKEN_ENCRYPTION_KEY for Gmail OAuth state and token encryption
@@ -58,7 +61,7 @@ Migration 0005_saas_accounts adds tenant ownership and account-consent fields. E
 - No owner-paid OpenAI dependency exists in this code path.
 - Email drafts are generated locally from the user's saved profile and company research using a template.
 - Gmail sends use the user's own connected Gmail account; Google applies its account/project quotas.
-- Cloud AI remains unavailable until a free provider is selected and per-account plus global usage counters are implemented. Configured AI limits default to zero (disabled).
+- Cloud AI remains unavailable until a free provider is selected and per-account plus global usage counters are implemented. AI limits default to zero (disabled).
 - Do not configure a paid plan or billing profile without explicit owner approval.
 
 ## Local development
