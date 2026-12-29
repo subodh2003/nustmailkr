@@ -111,6 +111,10 @@ def account_usage(db: Session = Depends(get_db)):
     ) or 0
     email_limit = max(0, settings.free_daily_email_limit)
     application_limit = max(0, settings.free_active_application_limit)
+    saved_job_boards = db.scalar(
+        select(func.count(JobSource.id)).where(JobSource.owner_id == owner_id)
+    ) or 0
+    saved_job_board_limit = max(0, settings.free_saved_board_limit)
     active_applications = db.scalar(select(func.count(Application.id)).where(
         Application.owner_id == owner_id, Application.status.notin_(["Rejected", "Closed"])
     )) or 0
@@ -122,6 +126,9 @@ def account_usage(db: Session = Depends(get_db)):
     return AccountUsageRead(
         active_applications=active_applications,
         active_application_limit=application_limit,
+        saved_job_boards=saved_job_boards,
+        saved_job_board_limit=saved_job_board_limit,
+        saved_job_boards_remaining=max(0, saved_job_board_limit - saved_job_boards),
         active_applications_remaining=max(0, application_limit - active_applications),
         resume_storage_used_bytes=int(resume_storage_used),
         resume_storage_limit_bytes=resume_storage_limit,
@@ -310,6 +317,11 @@ def list_jobs(
 
 @router.post("/jobs", response_model=JobRead, status_code=201)
 def create_job(payload: JobCreate, db: Session = Depends(get_db)):
+    if settings.app_env == "production":
+        raise HTTPException(
+            status_code=403,
+            detail="Job listings are imported from supported public job boards.",
+        )
     source_key = f"{payload.source_kind}:{payload.source_board}:{payload.external_id}"
     job = JobListing(source_key=source_key, **payload.model_dump())
     db.add(job)
@@ -408,10 +420,28 @@ def _validate_board(kind: str, board_key: str) -> None:
         raise HTTPException(status_code=422, detail="Board key contains unsupported characters.")
 
 
+def _check_saved_board_capacity(db: Session, owner_id: str, kind: str, board_key: str) -> None:
+    existing = db.scalar(select(JobSource.id).where(
+        JobSource.owner_id == owner_id,
+        JobSource.kind == kind,
+        JobSource.board_key == board_key,
+    ))
+    if existing is not None:
+        return
+    limit = max(0, settings.free_saved_board_limit)
+    count = db.scalar(select(func.count(JobSource.id)).where(JobSource.owner_id == owner_id)) or 0
+    if limit == 0 or count >= limit:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Your free saved-board limit ({limit} per account) has been reached. Remove a board before adding another.",
+        )
+
+
 async def _ingest_board(
     kind: str, board_key: str, company_label: str, db: Session, owner_id: str
 ) -> IngestResult:
     _validate_board(kind, board_key)
+    _check_saved_board_capacity(db, owner_id, kind, board_key)
     try:
         fetched = await SUPPORTED_FETCHERS[kind](board_key)
     except Exception as exc:
@@ -491,6 +521,7 @@ def list_sources(db: Session = Depends(get_db)):
 @router.post("/sources", response_model=JobSourceRead, status_code=201)
 def register_source(payload: JobSourceCreate, db: Session = Depends(get_db)):
     _validate_board(payload.kind, payload.board_key)
+    _check_saved_board_capacity(db, current_user_id(), payload.kind, payload.board_key)
     source = db.scalar(select(JobSource).where(
         JobSource.owner_id == current_user_id(), JobSource.kind == payload.kind, JobSource.board_key == payload.board_key
     ))
