@@ -20,12 +20,16 @@ export default function AuthGate({ user, ready, error, onRefresh }: Props) {
   const [password, setPassword] = useState("");
   const [accepted, setAccepted] = useState(false);
   const [adultConfirmed, setAdultConfirmed] = useState(false);
+  const [previewAcknowledged, setPreviewAcknowledged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [formError, setFormError] = useState("");
-  const legalReady = (import.meta.env.VITE_TERMS_VERSION as string | undefined) &&
-    (import.meta.env.VITE_PRIVACY_VERSION as string | undefined) &&
-    import.meta.env.VITE_TERMS_VERSION !== "draft" && import.meta.env.VITE_PRIVACY_VERSION !== "draft";
+  const legalReady = Boolean(import.meta.env.VITE_TERMS_VERSION) &&
+    Boolean(import.meta.env.VITE_PRIVACY_VERSION) &&
+    import.meta.env.VITE_TERMS_VERSION !== "draft" &&
+    import.meta.env.VITE_PRIVACY_VERSION !== "draft";
+  const previewSignupEnabled = import.meta.env.VITE_PREVIEW_SIGNUP_ENABLED === "true";
+  const signupAvailable = legalReady || previewSignupEnabled;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -33,8 +37,12 @@ export default function AuthGate({ user, ready, error, onRefresh }: Props) {
     try {
       if (!auth) throw new Error("Firebase Authentication is not configured.");
       if (mode === "signup") {
-        if (!legalReady) throw new Error("Registration is disabled until the final Terms and Privacy Policy are published.");
-        if (!accepted || !adultConfirmed) throw new Error("Confirm that you are at least 18 and accept the Terms and Privacy Policy.");
+        if (!signupAvailable) throw new Error("Registration is disabled until the final Terms and Privacy Policy are published.");
+        if (!adultConfirmed) throw new Error("Confirm that you are at least 18.");
+        if (legalReady && !accepted) throw new Error("Accept the Terms and Privacy Policy to continue.");
+        if (!legalReady && previewSignupEnabled && !previewAcknowledged) {
+          throw new Error("Acknowledge the restrictions of this private preview to continue.");
+        }
         const credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
         await sendEmailVerification(credential.user);
         setMessage("Verification email sent. Verify your address, then return here and refresh verification status.");
@@ -86,7 +94,7 @@ export default function AuthGate({ user, ready, error, onRefresh }: Props) {
 
   return <div className="login-shell"><form className="panel login-panel" onSubmit={submit}>
     <div className="brand"><div className="brand-mark">N</div><div><b>NustMail</b><small>YOUR JOB SEARCH WORKSPACE</small></div></div>
-    <h1>{mode === "signup" ? "Create your free account" : mode === "reset" ? "Reset your password" : "Welcome back"}</h1>
+    <h1>{mode === "signup" ? (legalReady ? "Create your free account" : "Create a preview account") : mode === "reset" ? "Reset your password" : "Welcome back"}</h1>
     <p>Keep your job search, applications and email history private to your account.</p>
     {error && <div className="alert alert-error">{error}</div>}{formError && <div className="alert alert-error">{formError}</div>}{message && <div className="alert alert-success">{message}</div>}
     <label>Email address<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label>
@@ -95,12 +103,22 @@ export default function AuthGate({ user, ready, error, onRefresh }: Props) {
       <label className="consent-check"><input type="checkbox" checked={adultConfirmed} onChange={(e) => setAdultConfirmed(e.target.checked)} />
         <span>I confirm that I am at least 18 years old.</span>
       </label>
-      <label className="consent-check"><input type="checkbox" checked={accepted} disabled={!legalReady} onChange={(e) => setAccepted(e.target.checked)} />
-        <span>I have read and agree to the <a href="/legal/terms-of-service.html" target="_blank" rel="noreferrer">Terms of Service</a> and <a href="/legal/privacy-policy.html" target="_blank" rel="noreferrer">Privacy Policy</a>.</span>
-      </label>
-      {!legalReady && <div className="draft-warning">Account creation is disabled until the final legal documents and versions are configured. No draft policy will be treated as user consent.</div>}
+      {legalReady ? <>
+        <label className="consent-check"><input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
+          <span>I have read and agree to the <a href="/legal/terms-of-service.html" target="_blank" rel="noreferrer">Terms of Service</a> and <a href="/legal/privacy-policy.html" target="_blank" rel="noreferrer">Privacy Policy</a>.</span>
+        </label>
+      </> : previewSignupEnabled ? <>
+        <label className="consent-check"><input type="checkbox" checked={previewAcknowledged} onChange={(e) => setPreviewAcknowledged(e.target.checked)} />
+          <span>I understand this is a restricted owner-only test environment, the policies are drafts, and the workspace will reject accounts that are not explicitly allowlisted.</span>
+        </label>
+        <div className="draft-warning">Private preview only. This is not public registration and does not mean draft policies have been accepted.</div>
+      </> : <div className="draft-warning">Account creation is disabled until the final Terms and Privacy Policy are published. No draft policy will be treated as user consent.</div>}
     </>}
-    <button className="btn btn-primary" type="submit" disabled={busy || (mode === "signup" && (!legalReady || !accepted || !adultConfirmed))}>{busy ? "Please wait…" : mode === "signup" ? "Create account" : mode === "reset" ? "Send reset link" : "Sign in"}</button>
+    <button className="btn btn-primary" type="submit" disabled={busy || (mode === "signup" && (
+      !signupAvailable || !adultConfirmed ||
+      (legalReady && !accepted) ||
+      (!legalReady && previewSignupEnabled && !previewAcknowledged)
+    ))}>{busy ? "Please wait…" : mode === "signup" ? "Create account" : mode === "reset" ? "Send reset link" : "Sign in"}</button>
     <div className="auth-links">
       {mode !== "signin" && <button type="button" className="text-btn" onClick={() => { setMode("signin"); setFormError(""); setMessage(""); }}>Back to sign in</button>}
       {mode === "signin" && <><button type="button" className="text-btn" onClick={() => setMode("signup")}>Create account</button><button type="button" className="text-btn" onClick={() => setMode("reset")}>Forgot password?</button></>}
