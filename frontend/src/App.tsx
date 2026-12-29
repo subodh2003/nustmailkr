@@ -385,13 +385,20 @@ function DraftsPage({ jobs, contacts, drafts, gmailConnected, onGenerate, onSave
       <div className="ingest-fields"><select value={jobId} onChange={(e) => { setJobId(e.target.value); setContactId(""); }} required><option value="">Select job</option>{jobs.map((j) => <option value={j.id} key={j.id}>{j.company_name} — {j.title}</option>)}</select><select value={contactId} onChange={(e) => setContactId(e.target.value)}><option value="">No named contact</option>{companyContacts.map((c) => <option value={c.id} key={c.id}>{c.name || c.designation || "Contact"} {c.verified ? "· verified" : "· unverified"}</option>)}</select><button className="btn btn-primary" disabled={busy || !jobId}>{busy ? "Generating…" : "Generate draft"}</button></div>
     </form>
     <div className="panel"><div className="panel-head"><div><h2>Email drafts</h2><p>{drafts.length} saved · Gmail {gmailConnected ? "connected" : "not connected"}</p></div></div>
-      {drafts.length ? <div className="draft-list">{drafts.map((d) => <DraftCard key={d.id} draft={d} job={jobs.find((j) => j.id === d.job_id)} gmailConnected={gmailConnected} onSave={onSave} onApprove={onApprove} onUpload={onUpload} onSend={onSend} />)}</div> : <Empty title="No email drafts yet" detail="Save company research and generate a role-specific draft." />}
+      {drafts.length ? <div className="draft-list">{drafts.map((d) => {
+        const contact = contacts.find((item) => item.id === d.contact_id);
+        return <DraftCard key={d.id} draft={d} job={jobs.find((j) => j.id === d.job_id)}
+          recipient={d.recipient ?? (contact?.verified ? contact.public_email : null)}
+          contactVerified={Boolean(contact?.verified && contact.public_email)}
+          gmailConnected={gmailConnected} onSave={onSave} onApprove={onApprove}
+          onUpload={onUpload} onSend={onSend} />;
+      })}</div> : <Empty title="No email drafts yet" detail="Save company research and generate a role-specific draft." />}
     </div>
   </div>;
 }
 
-function DraftCard({ draft, job, gmailConnected, onSave, onApprove, onUpload, onSend }: {
-  draft: EmailDraft; job?: Job; gmailConnected: boolean;
+function DraftCard({ draft, job, recipient, contactVerified, gmailConnected, onSave, onApprove, onUpload, onSend }: {
+  draft: EmailDraft; job?: Job; recipient: string | null; contactVerified: boolean; gmailConnected: boolean;
   onSave: (id: number, subject: string, body: string) => Promise<void>;
   onApprove: (id: number) => Promise<void>;
   onUpload: (id: number, file: File) => Promise<void>;
@@ -409,14 +416,14 @@ function DraftCard({ draft, job, gmailConnected, onSave, onApprove, onUpload, on
     catch (e) { alert(e instanceof Error ? e.message : "Resume upload failed."); }
     finally { setBusy(false); input.value = ""; }
   }
-  return <article className="draft-card"><div className="draft-header"><div><b>{job?.title || "Job"} · {job?.company_name || "Company"}</b><span>{draft.recipient || "No verified recipient email"} · {new Date(draft.created_at).toLocaleString()}</span></div><Status value={draft.status} /></div>
+  return <article className="draft-card"><div className="draft-header"><div><b>{job?.title || "Job"} · {job?.company_name || "Company"}</b><span>{recipient || "No verified recipient email"} · {new Date(draft.created_at).toLocaleString()}</span></div><Status value={draft.status} /></div>
     <label>Subject<input value={subject} disabled={draft.status !== "Draft"} onChange={(e) => setSubject(e.target.value)} /></label>
     <label>Message<textarea rows={8} value={body} disabled={draft.status !== "Draft"} onChange={(e) => setBody(e.target.value)} /></label>
     {draft.status !== "Sent" && <label>Resume PDF<input type="file" accept="application/pdf,.pdf" onChange={upload} disabled={busy} /><small>{draft.resume_filename ? "Attached: " + draft.resume_filename : "A PDF resume is required before sending."}</small></label>}
     <div className="form-footer"><span>{draft.status === "Sent" ? "Email sent through Gmail." : "Approval does not send the message."}</span>
       {draft.status === "Draft" && <div className="draft-buttons">
         <button type="button" className="btn btn-secondary" disabled={busy} onClick={async () => { setBusy(true); try { await onSave(draft.id, subject, body); } finally { setBusy(false); } }}>Save changes</button>
-        <button type="button" className="btn btn-primary" disabled={busy || !draft.recipient} onClick={async () => { setBusy(true); try { await onApprove(draft.id); } finally { setBusy(false); } }}>Approve draft</button>
+        <button type="button" className="btn btn-primary" disabled={busy || !contactVerified} onClick={async () => { setBusy(true); try { await onApprove(draft.id); } finally { setBusy(false); } }}>Approve draft</button>
       </div>}
       {draft.status === "Approved" && <div className="draft-buttons"><button type="button" className="btn btn-primary" disabled={busy || !gmailConnected || (draft.resume_attachment_required && !draft.resume_filename)} onClick={async () => { setBusy(true); try { await onSend(draft.id); } finally { setBusy(false); } }}>Send approved email</button></div>}
     </div>
