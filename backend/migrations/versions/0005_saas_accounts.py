@@ -41,6 +41,28 @@ def _ensure_unique(table: str, name: str, columns: list[str]) -> None:
             batch.create_unique_constraint(name, columns)
 
 
+def _drop_legacy_unique(table: str, columns: list[str]) -> None:
+    bind = op.get_bind()
+    legacy = [
+        item for item in sa.inspect(bind).get_unique_constraints(table)
+        if tuple(item.get("column_names") or ()) == tuple(columns)
+    ]
+    for item in legacy:
+        name = item.get("name") or f"uq_{table}_{columns[0]}"
+        with op.batch_alter_table(table, naming_convention={
+            "uq": "uq_%(table_name)s_%(column_0_name)s"
+        }) as batch:
+            batch.drop_constraint(name, type_="unique")
+
+
+def _ensure_owner_index(table: str) -> None:
+    bind = op.get_bind()
+    indexes = {item["name"] for item in sa.inspect(bind).get_indexes(table)}
+    name = f"ix_{table}_owner_id"
+    if name not in indexes:
+        op.create_index(name, table, ["owner_id"])
+
+
 def upgrade() -> None:
     bind = op.get_bind()
     tables = set(sa.inspect(bind).get_table_names())
@@ -70,12 +92,20 @@ def upgrade() -> None:
     ):
         _ensure_owner(table)
 
+    _drop_legacy_unique("job_sources", ["kind", "board_key"])
+    _drop_legacy_unique("applications", ["job_id"])
     _ensure_unique("job_sources", "uq_source_owner_kind_board", ["owner_id", "kind", "board_key"])
     _ensure_unique("applications", "uq_application_owner_job", ["owner_id", "job_id"])
+    _ensure_unique("integration_accounts", "uq_integration_provider_account", ["provider", "account_email"])
     _ensure_unique(
         "integration_accounts", "uq_integration_owner_provider_account",
         ["owner_id", "provider", "account_email"],
     )
+    for table in (
+        "company_research", "recruiter_contacts", "email_drafts",
+        "oauth_states", "job_sources", "applications", "integration_accounts",
+    ):
+        _ensure_owner_index(table)
 
 
 def downgrade() -> None:
