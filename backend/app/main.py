@@ -10,7 +10,6 @@ from app.auth import reset_current_user, set_current_user, verify_firebase_id_to
 from app.core.config import settings
 from app.db import SessionLocal
 from app.models import UserAccount
-from sqlalchemy import select
 from app.gmail_api import router as gmail_router
 import app.models  # noqa: F401
 
