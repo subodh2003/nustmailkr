@@ -223,6 +223,42 @@ async def gmail_callback(
     return _frontend_redirect("connected")
 
 
+@router.delete("/integrations/gmail")
+async def disconnect_gmail(db: Session = Depends(get_db)):
+    account = db.scalar(
+        select(IntegrationAccount)
+        .where(
+            IntegrationAccount.provider == "gmail",
+            IntegrationAccount.owner_id == current_user_id(),
+        )
+        .order_by(IntegrationAccount.created_at.asc())
+    )
+    if account is None:
+        raise HTTPException(status_code=404, detail="No Gmail account is connected.")
+
+    encrypted_token = account.encrypted_refresh_token or account.encrypted_access_token
+    revoked = False
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            response = await client.post(
+                "https://oauth2.googleapis.com/revoke",
+                data={"token": _decrypt(encrypted_token)},
+            )
+        revoked = response.is_success
+    except httpx.RequestError:
+        revoked = False
+
+    # Clear local credentials even if Google is unreachable. Users can revoke
+    # the remaining grant manually through their Google Account settings.
+    db.delete(account)
+    db.commit()
+    return {
+        "disconnected": True,
+        "google_access_revoked": revoked,
+        "manual_revocation_url": None if revoked else "https://myaccount.google.com/connections",
+    }
+
+
 @router.post("/email-drafts/{draft_id}/resume")
 async def upload_resume(
     draft_id: int,
