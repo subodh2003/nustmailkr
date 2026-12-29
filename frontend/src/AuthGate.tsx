@@ -71,7 +71,7 @@ export default function AuthGate({ user, ready, error, onRefresh }: Props) {
     {message && <div className="alert alert-success">{message}</div>}{formError && <div className="alert alert-error">{formError}</div>}
     <button className="btn btn-primary" disabled={busy} onClick={() => void refreshVerification()}>{busy ? "Checking…" : "I've verified my email"}</button>
     <button className="btn btn-secondary" disabled={busy} onClick={async () => { setBusy(true); try { await sendEmailVerification(user); setMessage("A new verification email was sent."); } catch (e) { setFormError(e instanceof Error ? e.message : "Could not resend verification."); } finally { setBusy(false); } }}>Resend verification email</button>
-    <button className="text-btn" onClick={() => void signOut(auth)}>Sign out</button>
+    <button className="text-btn" onClick={() => void signOut(auth!)}>Sign out</button>
   </section></div>;
 
   if (user && user.emailVerified) return null;
