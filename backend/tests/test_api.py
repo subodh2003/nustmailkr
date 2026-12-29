@@ -298,6 +298,9 @@ def test_saved_job_boards_are_private_and_can_be_registered_by_each_account(clie
     assert created_two.status_code == 201
     assert client.get("/api/sources", headers=first).json()[0]["id"] == created_one.json()["id"]
     assert client.get("/api/sources", headers=second).json()[0]["id"] == created_two.json()["id"]
+    assert client.delete(f"/api/sources/{created_one.json()['id']}", headers=second).status_code == 404
+    assert client.delete(f"/api/sources/{created_one.json()['id']}", headers=first).status_code == 200
+    assert client.get("/api/sources", headers=first).json() == []
 
 
 def test_free_email_and_ai_features_are_disabled_by_default(client: TestClient, monkeypatch):
