@@ -13,6 +13,14 @@ services:
         sync: false
       - key: APP_ACCESS_TOKEN
         sync: false
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
+      - key: TERMS_VERSION
+        sync: false
+      - key: PRIVACY_VERSION
+        sync: false
       - key: APP_SECRET_KEY
         generateValue: true
       - key: TOKEN_ENCRYPTION_KEY
@@ -27,10 +35,6 @@ services:
         sync: false
       - key: GOOGLE_REDIRECT_URI
         value: https://nustmailkr-api.onrender.com/api/integrations/gmail/callback
-      - key: OPENAI_API_KEY
-        sync: false
-      - key: OPENAI_MODEL
-        value: gpt-4.1-mini
 
   - type: web
     name: nustmailkr-web
@@ -43,6 +47,14 @@ services:
         value: 22.24.0
       - key: VITE_API_BASE_URL
         value: https://nustmailkr-api.onrender.com/api
+      - key: VITE_FIREBASE_API_KEY
+        sync: false
+      - key: VITE_FIREBASE_AUTH_DOMAIN
+        sync: false
+      - key: VITE_FIREBASE_PROJECT_ID
+        sync: false
+      - key: VITE_FIREBASE_APP_ID
+        sync: false
     routes:
       - type: rewrite
         source: /*
