@@ -110,8 +110,15 @@ def account_usage(db: Session = Depends(get_db)):
         )
     ) or 0
     email_limit = max(0, settings.free_daily_email_limit)
+    application_limit = max(0, settings.free_active_application_limit)
+    active_applications = db.scalar(select(func.count(Application.id)).where(
+        Application.owner_id == owner_id, Application.status.notin_(["Rejected", "Closed"])
+    )) or 0
     ai_limit = max(0, settings.free_ai_daily_limit)
     return AccountUsageRead(
+        active_applications=active_applications,
+        active_application_limit=application_limit,
+        active_applications_remaining=max(0, application_limit - active_applications),
         email_sends_today=sent_today,
         email_sends_limit=email_limit,
         email_sends_remaining=max(0, email_limit - sent_today),
@@ -687,9 +694,18 @@ def list_applications(db: Session = Depends(get_db)):
 def create_application(payload: ApplicationCreate, db: Session = Depends(get_db)):
     if payload.status not in ALLOWED_STATUSES:
         raise HTTPException(status_code=422, detail="Unsupported application status.")
+    owner_id = current_user_id()
+    active_limit = max(0, settings.free_active_application_limit)
+    if payload.status not in {"Rejected", "Closed"} and active_limit == 0:
+        raise HTTPException(status_code=503, detail="Application tracking is paused for this plan.")
+    active_count = db.scalar(select(func.count(Application.id)).where(
+        Application.owner_id == owner_id, Application.status.notin_(["Rejected", "Closed"])
+    )) or 0
+    if payload.status not in {"Rejected", "Closed"} and active_count >= active_limit:
+        raise HTTPException(status_code=429, detail=f"Your free application limit ({active_limit} active applications) has been reached.")
     if db.get(JobListing, payload.job_id) is None:
         raise HTTPException(status_code=404, detail="Job not found.")
-    application = Application(owner_id=current_user_id(), **payload.model_dump())
+    application = Application(owner_id=owner_id, **payload.model_dump())
     db.add(application)
     try:
         db.flush()
@@ -714,6 +730,15 @@ def update_application(application_id: int, payload: ApplicationUpdate, db: Sess
     if changes.get("status") and changes["status"] not in ALLOWED_STATUSES:
         raise HTTPException(status_code=422, detail="Unsupported application status.")
     previous_status = application.status
+    new_status = changes.get("status", previous_status)
+    active_limit = max(0, settings.free_active_application_limit)
+    if previous_status in {"Rejected", "Closed"} and new_status not in {"Rejected", "Closed"}:
+        active_count = db.scalar(select(func.count(Application.id)).where(
+            Application.owner_id == current_user_id(),
+            Application.status.notin_(["Rejected", "Closed"]),
+        )) or 0
+        if active_limit == 0 or active_count >= active_limit:
+            raise HTTPException(status_code=429, detail=f"Your free application limit ({active_limit} active applications) has been reached.")
     for key, value in changes.items():
         setattr(application, key, value)
     if application.status != previous_status:
