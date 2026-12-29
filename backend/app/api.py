@@ -201,7 +201,7 @@ def export_account_data(db: Session = Depends(get_db)):
 
 
 @router.delete("/account/me", status_code=204)
-def delete_account(db: Session = Depends(get_db)):
+async def delete_account(db: Session = Depends(get_db)):
     owner_id = current_user_id()
     auth_time = current_user_auth_time()
     now = int(datetime.now(timezone.utc).timestamp())
@@ -210,6 +210,32 @@ def delete_account(db: Session = Depends(get_db)):
     account = db.get(UserAccount, owner_id)
     if account is None:
         raise HTTPException(status_code=404, detail="Account not found.")
+
+    gmail_accounts = list(db.scalars(
+        select(IntegrationAccount).where(IntegrationAccount.owner_id == owner_id)
+    ))
+    if gmail_accounts:
+        from app.gmail_api import _decrypt
+
+        async with httpx.AsyncClient(timeout=15) as client:
+            for gmail_account in gmail_accounts:
+                encrypted_token = gmail_account.encrypted_refresh_token or gmail_account.encrypted_access_token
+                token = _decrypt(encrypted_token)
+                try:
+                    revoked = await client.post(
+                        "https://oauth2.googleapis.com/revoke", data={"token": token}
+                    )
+                except httpx.RequestError as exc:
+                    raise HTTPException(
+                        status_code=502,
+                        detail="Could not confirm Gmail access revocation. Your NustMail account was not deleted; retry when Google is reachable.",
+                    ) from exc
+                if not revoked.is_success and revoked.status_code != 400:
+                    raise HTTPException(
+                        status_code=502,
+                        detail="Google did not confirm Gmail access revocation. Your NustMail account was not deleted.",
+                    )
+
     account.status = "deleting"
     db.commit()
     try:
@@ -237,7 +263,6 @@ def delete_account(db: Session = Depends(get_db)):
     db.execute(delete(UserAccount).where(UserAccount.uid == owner_id))
     db.commit()
     return Response(status_code=204)
-
 
 @router.get("/profile", response_model=ProfileRead)
 def get_profile(db: Session = Depends(get_db)):
