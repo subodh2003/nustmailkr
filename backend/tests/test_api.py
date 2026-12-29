@@ -221,6 +221,9 @@ def test_applications_research_and_contacts_are_private(client: TestClient):
     assert app.status_code == 201
     application_id = app.json()["id"]
     assert client.get("/api/applications", headers=second).json() == []
+    second_application = client.post("/api/applications", headers=second, json={"job_id": job_id})
+    assert second_application.status_code == 201
+    assert second_application.json()["id"] != application_id
     assert client.patch(
         f"/api/applications/{application_id}", headers=second, json={"status": "Interview"}
     ).status_code == 404
@@ -276,3 +279,34 @@ def test_account_deletion_removes_private_records(client: TestClient, monkeypatc
     result = client.delete("/api/account/me", headers=headers)
     assert result.status_code == 204
     assert client.get("/api/account/export", headers=headers).status_code == 404
+
+
+def test_saved_job_boards_are_private_and_can_be_registered_by_each_account(client: TestClient):
+    first = {"x-test-user": "source-one", "x-test-email": "source-one@example.test"}
+    second = {"x-test-user": "source-two", "x-test-email": "source-two@example.test"}
+    payload = {
+        "kind": "greenhouse",
+        "board_key": "shared-company",
+        "company_name": "Shared Public Company",
+    }
+    created_one = client.post("/api/sources", headers=first, json=payload)
+    created_two = client.post("/api/sources", headers=second, json=payload)
+    assert created_one.status_code == 201
+    assert created_two.status_code == 201
+    assert client.get("/api/sources", headers=first).json()[0]["id"] == created_one.json()["id"]
+    assert client.get("/api/sources", headers=second).json()[0]["id"] == created_two.json()["id"]
+
+
+def test_free_email_and_ai_features_are_disabled_by_default(client: TestClient, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "free_daily_email_limit", 0)
+    monkeypatch.setattr(settings, "free_ai_daily_limit", 0)
+    headers = {"x-test-user": "usage-one", "x-test-email": "usage-one@example.test"}
+    client.get("/api/account/me", headers=headers)
+    usage = client.get("/api/account/usage", headers=headers)
+    assert usage.status_code == 200
+    assert usage.json()["email_sends_limit"] == 0
+    assert usage.json()["email_sending_enabled"] is False
+    assert usage.json()["ai_generation_enabled"] is False
+    assert usage.json()["template_drafts_available"] is True
