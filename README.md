@@ -8,7 +8,7 @@ NustMail is a free-first, multi-user job-search workspace. Each user has a priva
 - There are no mandatory paid API keys for users.
 - No central OpenAI key is configured. Drafts currently use deterministic templates; shared cloud AI is disabled until a provider's free terms, quotas and hard-stop behavior are verified.
 - No paid fallback, surprise billing, silent upgrade or automatic paid service is allowed.
-- Initial Free plan caps: 50 active applications, 5 Gmail sends per account per UTC day, 25 MiB cumulative resume attachments per account (5 MiB maximum per file). These caps are visible and enforced server-side; closed/rejected applications no longer count as active. Caps can be revised only with clear notice and still do not trigger payments.
+- Initial Free plan caps: 50 active applications, 10 saved public job boards, 5 Gmail sends per account per UTC day, 25 MiB cumulative resume attachments per account (5 MiB maximum per file). These caps are visible and enforced server-side; closed/rejected applications no longer count as active. Caps can be revised only with clear notice and still do not trigger payments.
 - Usage limits must be visible and enforced by stopping the affected feature at the configured cap. If a provider quota is exhausted, the feature pauses; template-based drafting remains available.
 - Each user connects their own Gmail account. Sending requires an approved draft, verified recipient and uploaded PDF.
 - Never launch production while the Privacy Policy and Terms of Service remain marked DRAFT.
@@ -19,7 +19,7 @@ NustMail is a free-first, multi-user job-search workspace. Each user has a priva
 - Backend: FastAPI, SQLAlchemy, PostgreSQL/SQLite and Alembic.
 - Auth: Firebase ID tokens verified by Firebase Admin. API routes require a verified email and active account.
 - Data: owner_id scopes profiles, saved boards, company research, contacts, drafts, applications, Gmail accounts and related histories. Public job listings are shared.
-- Gmail: user-specific OAuth state, encrypted tokens and user-scoped sent/reply history.
+- Gmail: user-specific OAuth state, encrypted tokens, message-metadata-only reply sync and user-scoped sent/reply history. Users can disconnect Gmail; local tokens are removed even if Google revocation needs manual completion.
 - Daily discovery: GitHub Actions calls protected maintenance endpoints using a separate server-side secret. It is never sent to browser clients.
 - Hosting target: Render Free frontend/API + Neon Free PostgreSQL. This is a demo/low-traffic target with sleep, quota, availability and retention limitations—not a production uptime guarantee.
 
@@ -40,6 +40,7 @@ Backend environment:
 - FIREBASE_SERVICE_ACCOUNT_JSON (private service-account JSON; never commit or expose it)
 - TERMS_VERSION and PRIVACY_VERSION (must match frontend values and final published documents)
 - FREE_DAILY_EMAIL_LIMIT (initial Free cap: 5 per account per UTC day)
+- FREE_SAVED_BOARD_LIMIT (initial Free cap: 10 saved job boards per account)
 - FREE_ACTIVE_APPLICATION_LIMIT (initial Free cap: 50 active applications per account)
 - FREE_ACCOUNT_RESUME_STORAGE_LIMIT_BYTES (initial Free cap: 25 MiB cumulative PDF attachments per account)
 - APP_ACCESS_TOKEN (server-side scheduler secret only)
