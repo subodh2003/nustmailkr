@@ -114,11 +114,18 @@ def account_usage(db: Session = Depends(get_db)):
     active_applications = db.scalar(select(func.count(Application.id)).where(
         Application.owner_id == owner_id, Application.status.notin_(["Rejected", "Closed"])
     )) or 0
+    resume_storage_limit = max(0, settings.free_account_resume_storage_limit_bytes)
+    resume_storage_used = db.scalar(select(func.coalesce(func.sum(func.length(EmailDraft.resume_data)), 0)).where(
+        EmailDraft.owner_id == owner_id, EmailDraft.resume_data.is_not(None)
+    )) or 0
     ai_limit = max(0, settings.free_ai_daily_limit)
     return AccountUsageRead(
         active_applications=active_applications,
         active_application_limit=application_limit,
         active_applications_remaining=max(0, application_limit - active_applications),
+        resume_storage_used_bytes=int(resume_storage_used),
+        resume_storage_limit_bytes=resume_storage_limit,
+        resume_storage_remaining_bytes=max(0, resume_storage_limit - int(resume_storage_used)),
         email_sends_today=sent_today,
         email_sends_limit=email_limit,
         email_sends_remaining=max(0, email_limit - sent_today),
