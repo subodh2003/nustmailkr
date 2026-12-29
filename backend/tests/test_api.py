@@ -3,6 +3,7 @@ from collections.abc import Generator
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+import time
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -39,6 +40,7 @@ def client() -> Generator[TestClient, None, None]:
         tokens = set_current_user(
             request.headers.get("x-test-user", "local"),
             request.headers.get("x-test-email", "local@example.test"),
+            int(time.time()),
         )
         try:
             return await call_next(request)
@@ -245,3 +247,32 @@ def test_applications_research_and_contacts_are_private(client: TestClient):
         f"/api/contacts/{contact.json()['id']}/verification",
         headers=second, json={"verified": True},
     ).status_code == 404
+
+
+
+def test_account_export_is_scoped_and_excludes_gmail_tokens(client: TestClient):
+    first = {"x-test-user": "export-one", "x-test-email": "export-one@example.test"}
+    second = {"x-test-user": "export-two", "x-test-email": "export-two@example.test"}
+    client.get("/api/account/me", headers=first)
+    client.get("/api/account/me", headers=second)
+    client.put("/api/profile", headers=first, json={"full_name": "Export One"})
+    own = client.get("/api/account/export", headers=first)
+    other = client.get("/api/account/export", headers=second)
+    assert own.status_code == 200
+    assert other.status_code == 200
+    assert own.json()["profile"]["full_name"] == "Export One"
+    assert other.json()["profile"]["full_name"] == ""
+    assert "encrypted_access_token" not in own.text
+    assert "encrypted_refresh_token" not in own.text
+
+
+def test_account_deletion_removes_private_records(client: TestClient, monkeypatch):
+    import app.api as api_module
+
+    monkeypatch.setattr(api_module, "delete_firebase_user", lambda uid: None)
+    headers = {"x-test-user": "delete-me", "x-test-email": "delete@example.test"}
+    client.get("/api/account/me", headers=headers)
+    client.put("/api/profile", headers=headers, json={"full_name": "Delete Me"})
+    result = client.delete("/api/account/me", headers=headers)
+    assert result.status_code == 204
+    assert client.get("/api/account/export", headers=headers).status_code == 404
