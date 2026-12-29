@@ -126,6 +126,7 @@ export const api = {
 
 
 export type AccountUsage = {
+  active_applications: number; active_application_limit: number; active_applications_remaining: number;
   email_sends_today: number; email_sends_limit: number; email_sends_remaining: number;
   email_sending_enabled: boolean; ai_drafts_today: number; ai_drafts_limit: number;
   ai_generation_enabled: boolean; template_drafts_available: boolean;
