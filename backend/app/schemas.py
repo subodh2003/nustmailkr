@@ -272,6 +272,9 @@ class AccountRead(BaseModel):
 
 class AccountUsageRead(BaseModel):
     email_sends_today: int
+    active_applications: int
+    active_application_limit: int
+    active_applications_remaining: int
     email_sends_limit: int
     email_sends_remaining: int
     email_sending_enabled: bool
