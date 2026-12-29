@@ -147,6 +147,13 @@ export default function App() {
     try { await api.updateSource(id, enabled); await refresh(); }
     catch (e) { setError(e instanceof Error ? e.message : "Could not update board."); }
   }
+  async function removeBoard(id: number) {
+    if (!window.confirm("Remove this saved job board from your account? Imported public job listings and application history will remain.")) return;
+    setBusy(true); setError(""); setNotice("");
+    try { await api.deleteSource(id); await refresh(); setNotice("Saved job board removed. Its public job listings and your application history were kept."); }
+    catch (e) { setError(e instanceof Error ? e.message : "Could not remove board."); }
+    finally { setBusy(false); }
+  }
   async function apply(jobId: number) {
     setError(""); setNotice("");
     try { await api.createApplication(jobId); await refresh(); setNotice("Added to your application tracker."); }
@@ -266,7 +273,7 @@ export default function App() {
               <div className="panel-head"><div><h2>Saved job boards</h2><p>{sourceBoards.length} configured · GitHub Actions can refresh enabled boards every day at 9:00 AM IST.</p></div><button className="btn btn-secondary" disabled={busy || !sourceBoards.some((item) => item.enabled)} onClick={() => void refreshBoards()}>{busy ? "Refreshing…" : "Refresh saved boards"}</button></div>
               {sourceBoards.length ? <div className="source-board-list">{sourceBoards.map((item) => <div className="source-board-row" key={item.id}>
                 <div><b>{item.company_name}</b><span>{item.kind} · {item.board_key} · {item.last_fetched_at ? "Last refreshed " + new Date(item.last_fetched_at).toLocaleString() : "Not refreshed yet"}</span></div>
-                <div className="source-board-actions"><Status value={item.enabled ? "Enabled" : "Paused"} /><button className="small-btn" onClick={() => void toggleBoard(item.id, !item.enabled)}>{item.enabled ? "Pause" : "Enable"}</button></div>
+                <div className="source-board-actions"><Status value={item.enabled ? "Enabled" : "Paused"} /><button className="small-btn" disabled={busy} onClick={() => void toggleBoard(item.id, !item.enabled)}>{item.enabled ? "Pause" : "Enable"}</button><button className="small-btn" disabled={busy} onClick={() => void removeBoard(item.id)}>Remove</button></div>
               </div>)}</div> : <p className="source-empty">Save a board above to include it in the daily refresh.</p>}
             </div>
             <div className="panel table-panel"><div className="panel-head"><div><h2>Discovered listings</h2><p>{jobs.length} stored jobs · source refreshes mark missing listings inactive</p></div><input className="search-input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search title or company…" /></div><JobTable jobs={visibleJobs} matches={matches} applications={applications} onApply={apply} /></div>
