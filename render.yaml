@@ -39,6 +39,8 @@ services:
     buildCommand: npm install && npm run build
     staticPublishPath: dist
     envVars:
+      - key: NODE_VERSION
+        value: 22.24.0
       - key: VITE_API_BASE_URL
         value: https://nustmailkr-api.onrender.com/api
     routes:
