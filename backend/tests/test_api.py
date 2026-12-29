@@ -624,3 +624,63 @@ def test_public_discovery_keeps_profiles_isolated(client: TestClient, monkeypatc
     client.get("/api/profile", headers=second)
     assert client.post("/api/discovery/search", headers=first).status_code == 200
     assert client.get("/api/matches", headers=second).json() == []
+
+
+def test_jobicy_unknown_status_stays_unclear_and_is_not_shortlisted(client: TestClient, monkeypatch):
+    headers = {"x-test-user": "jobicy-unknown-owner", "x-test-email": "jobicy-unknown@example.test"}
+    client.get("/api/account/me", headers=headers)
+    client.put("/api/profile", headers=headers, json={
+        "location": "Pune, India",
+        "total_experience_years": 0,
+        "education": [{"degree": "M.Sc. Computer Science"}],
+        "skills": ["Python", "FastAPI"],
+        "preferences": {
+            "search_mode": "automatic",
+            "preferred_roles": ["Backend Developer"],
+            "preferred_locations": ["Pune"],
+            "work_modes": ["remote"],
+            "minimum_monthly_inr": {"Pune": 15000},
+            "max_posting_age_days": 14,
+            "allow_undisclosed_compensation": False,
+            "allow_undisclosed_bond": False,
+        },
+    })
+
+    async def fake_discovery(candidate):
+        return {
+            "roles_searched": ["Backend Developer"],
+            "country": "IN",
+            "sources": [],
+            "jobs": [{
+                "source_kind": "jobicy",
+                "source_board": "jobicy",
+                "external_id": "987654",
+                "title": "Graduate Backend Developer",
+                "company_name": "Example Remote Product",
+                "location": "Anywhere",
+                "remote": True,
+                "remote_countries": ["anywhere"],
+                "employment_type": "Full-Time",
+                "experience_text": "Fresher",
+                "min_experience_years": 0,
+                "education_text": "M.Sc. Computer Science",
+                "required_skills": ["Python", "FastAPI"],
+                "salary_min_monthly_inr": 25000,
+                "stipend_monthly_inr": None,
+                "compensation_disclosed": True,
+                "bond_months": 0,
+                "bond_penalty_inr": 0,
+                "published_at": datetime.now(timezone.utc),
+                "description": "Fresher backend role.",
+                "source_url": "https://jobicy.com/jobs/987654",
+                "active": True,
+                "_availability_status": "unknown",
+            }],
+        }
+
+    monkeypatch.setattr(api_module, "discover_public_jobs", fake_discovery)
+    response = client.post("/api/discovery/search", headers=headers)
+    assert response.status_code == 200
+    assert response.json()["unclear"] == 1
+    assert response.json()["created_shortlists"] == 0
+    assert client.get("/api/applications", headers=headers).json() == []

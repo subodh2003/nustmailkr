@@ -16,6 +16,7 @@ from app.services.sources import parse_datetime
 YUBHUB_SEARCH_URL = "https://api.yubhub.co/search"
 YUBHUB_DETAIL_URL = "https://api.yubhub.co/stats/job"
 JOBICY_JOBS_URL = "https://jobicy.com/api/jobs"
+JOBICY_STATUS_URL = "https://jobicy.com/api/jobs/status"
 CACHE_TTL_SECONDS = 3600
 _CACHE: dict[str, tuple[float, Any]] = {}
 DEFAULT_DISCOVERY_ROLES = ("software engineer", "backend developer", "python developer")
@@ -279,15 +280,31 @@ def _detail_item(payload: Any) -> dict[str, Any]:
     return node if isinstance(node, dict) else {}
 
 
+def _jobicy_status_map(payload: Any) -> dict[str, str]:
+    if not isinstance(payload, dict):
+        return {}
+    jobs = payload.get("jobs")
+    if not isinstance(jobs, list):
+        return {}
+    return {
+        str(item.get("id")): str(item.get("status", "")).strip().lower()
+        for item in jobs
+        if isinstance(item, dict) and item.get("id") is not None
+    }
+
+
 def _cache_key(url: str, params: dict[str, Any]) -> str:
     return url + "?" + "&".join(f"{key}={params[key]}" for key in sorted(params))
 
 
-async def _get_json(client: httpx.AsyncClient, url: str, params: dict[str, Any]) -> Any:
+async def _get_json(
+    client: httpx.AsyncClient, url: str, params: dict[str, Any],
+    *, cache_ttl: int = CACHE_TTL_SECONDS,
+) -> Any:
     key = _cache_key(url, params)
     cached = _CACHE.get(key)
     now = time.monotonic()
-    if cached and now - cached[0] < CACHE_TTL_SECONDS:
+    if cached and now - cached[0] < cache_ttl:
         return cached[1]
     response = await client.get(url, params=params)
     response.raise_for_status()
@@ -375,10 +392,38 @@ async def discover_public_jobs(profile: CandidateProfile) -> dict[str, Any]:
                     normalized for item in _items(payload)
                     if (normalized := _normalized_job(item, "jobicy", candidate_country))
                 ]
+                status_errors: list[str] = []
+                ids = [job["external_id"] for job in batch if job["external_id"].isdigit()]
+                status_map: dict[str, str] = {}
+                if ids:
+                    try:
+                        status_payload = await _get_json(
+                            client, JOBICY_STATUS_URL, {"ids": ",".join(ids[:100])},
+                            cache_ttl=600,
+                        )
+                        status_map = _jobicy_status_map(status_payload)
+                    except (httpx.HTTPError, ValueError) as exc:
+                        status_errors.append(type(exc).__name__)
+                for job in batch:
+                    status = status_map.get(job["external_id"], "unknown")
+                    job["_availability_status"] = status
+                    if status == "closed":
+                        job["active"] = False
                 records.extend(batch)
+                status_incomplete = (
+                    len(status_map) < len(ids)
+                    or any(status == "unknown" for status in status_map.values())
+                )
+                details = list(dict.fromkeys(status_errors))
+                if status_incomplete:
+                    details.append("Some listing availability statuses are unknown.")
                 source_results.append({
-                    "source": "Jobicy", "fetched": len(batch), "status": "available",
-                    "detail": None, "attribution": "Jobicy (https://jobicy.com)",
+                    "source": "Jobicy", "fetched": len(batch), "status_checked": len(status_map),
+                    "status": "unavailable" if status_errors and not batch else (
+                        "partial" if status_errors or status_incomplete else "available"
+                    ),
+                    "detail": "; ".join(details) or None,
+                    "attribution": "Jobicy (https://jobicy.com)",
                 })
             except (httpx.HTTPError, ValueError) as exc:
                 source_results.append({

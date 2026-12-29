@@ -442,13 +442,22 @@ async def discover_jobs(db: Session = Depends(get_db)):
     inserted = duplicates = evaluated = created_shortlists = 0
     counts = {"eligible": 0, "unclear": 0, "rejected": 0}
 
-    for item in result["jobs"]:
+    for raw_item in result["jobs"]:
+        item = dict(raw_item)
+        availability_status = item.pop("_availability_status", None)
+        source_verified = (
+            item["source_kind"] != "jobicy" or availability_status in {"active", "closed"}
+        )
         source_key = f"{item['source_kind']}:{item['external_id']}"
         job = db.scalar(select(JobListing).where(
             (JobListing.source_key == source_key) | (JobListing.source_url == item["source_url"])
         ))
         if job is None:
-            job = JobListing(source_key=source_key, last_verified_at=now, **item)
+            job = JobListing(
+                source_key=source_key,
+                last_verified_at=now if source_verified else None,
+                **item,
+            )
             db.add(job)
             db.flush()
             inserted += 1
@@ -456,14 +465,17 @@ async def discover_jobs(db: Session = Depends(get_db)):
             duplicates += 1
             if job.source_kind == item["source_kind"]:
                 for key, value in item.items():
+                    if key == "active" and item["source_kind"] == "jobicy" and availability_status == "unknown":
+                        continue
                     if key in {"required_skills", "remote_countries"} and not value and getattr(job, key):
                         continue
                     if key in {"salary_min_monthly_inr", "stipend_monthly_inr", "published_at",
                                "min_experience_years", "bond_months", "bond_penalty_inr"} and value is None:
                         continue
                     setattr(job, key, value)
-            job.active = True
-            job.last_verified_at = now
+                if not (item["source_kind"] == "jobicy" and availability_status == "unknown"):
+                    job.active = bool(item.get("active", True))
+                job.last_verified_at = now if source_verified else None
 
         match_result = evaluate_job(profile, job)
         match = db.scalar(select(JobMatch).where(

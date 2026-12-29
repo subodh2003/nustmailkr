@@ -1,6 +1,8 @@
 from types import SimpleNamespace
 
-from app.services.discovery import _candidate_country, _items, _jobicy_remote_countries, _normalized_job
+from app.services.discovery import (
+    _candidate_country, _items, _jobicy_remote_countries, _jobicy_status_map, _normalized_job,
+)
 
 
 def test_jobicy_public_listing_is_normalized_without_direct_apply_access():
@@ -145,3 +147,18 @@ def test_country_detection_does_not_treat_us_inside_business_as_united_states():
         preferences={"preferred_locations": ["Dubai"]},
     )
     assert _candidate_country(profile) == (None, None, None)
+
+
+def test_jobicy_status_map_distinguishes_active_closed_and_unknown():
+    payload = {
+        "jobs": [
+            {"id": 1001, "status": "active"},
+            {"id": 1002, "status": "closed"},
+            {"id": 1003, "status": "unknown"},
+        ]
+    }
+    assert _jobicy_status_map(payload) == {
+        "1001": "active",
+        "1002": "closed",
+        "1003": "unknown",
+    }

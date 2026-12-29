@@ -311,6 +311,12 @@ def evaluate_job(profile: CandidateProfile, job: JobListing) -> dict[str, Any]:
     if not getattr(job, "active", True):
         hard_reject = True
         reasons.append("Vacancy is marked inactive.")
+    elif getattr(job, "source_kind", "") == "jobicy" and getattr(job, "last_verified_at", None) is None:
+        unclear = True
+        reasons.append("Jobicy could not confirm the listing's availability; verify the source before applying.")
+    elif getattr(job, "source_kind", "") == "jobicy" and getattr(job, "last_verified_at", None) is None:
+        unclear = True
+        reasons.append("Jobicy could not confirm the listing's availability; verify the source before applying.")
 
     if hard_reject:
         status = "rejected"

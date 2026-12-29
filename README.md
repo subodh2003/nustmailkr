@@ -115,9 +115,19 @@ Migration 0005_saas_accounts adds tenant ownership and account-consent fields. E
 4. Configure Firebase web variables in frontend/.env.local (copy frontend/.env.example).
 5. Run the frontend with npm install and npm run dev.
 
-## Job-board discovery
+## Job discovery
 
-The app imports public listings from Greenhouse, Lever and Ashby. Saved boards belong to the account that registered them; job listings themselves are shared catalogue records. Daily refresh is scheduled at 09:00 India time after the workflow is enabled on the repository's default branch. Only public job-board data is fetched; unknown eligibility remains unclear until a person reviews the original listing.
+The Find Jobs page provides a user-triggered **Discover Jobs** action. It searches public sources without API keys, paid plans, wallets or metered API credits:
+
+- YubHub's read-only search API. Search is capped at three role queries per run and cached for one hour. Displayed results retain the original employer/career-page URL and the required "Data by YubHub" attribution.
+- Jobicy's public remote-jobs API. It is queried only when remote work is enabled. NustMail never sends a Jobicy API key. Results retain and display their Jobicy listing URLs and attribution; they are not represented as direct employer application URLs. A no-key batch-status request checks whether each imported listing is active, closed or unknown. Closed listings are excluded; unknown listings stay unclear and cannot be automatically shortlisted.
+
+Listings are deduplicated by source URL, stored in the shared catalogue, and evaluated against each candidate's private preferences. Missing or non-INR compensation, missing posting dates, unknown bond terms, unconfirmed remote-country eligibility, unavailable structured required skills, and unconfirmed Jobicy availability do not silently pass. The matching engine—not an LLM—makes the final eligible/rejected decision.
+
+Search terms come from the candidate's preferred roles, with a small software-role fallback when no roles are configured. Country filters are derived from the candidate's profile location where recognized. Public-source coverage varies; an empty result does not prove that no suitable vacancies exist.
+
+Manual Greenhouse, Lever and Ashby imports remain available in the advanced section. Users do not need to know board IDs to use automatic discovery. The Discover Jobs action is user-triggered; this feature does not claim that an automatic daily refresh is running.
+
 
 ## Gmail
 

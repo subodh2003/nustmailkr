@@ -138,3 +138,12 @@ def test_junior_or_entry_level_label_alone_is_unclear():
         min_experience_years=None,
     ))
     assert result["status"] == "unclear"
+
+
+def test_jobicy_availability_unknown_is_unclear():
+    result = evaluate_job(
+        profile(),
+        job(source_kind="jobicy", last_verified_at=None),
+    )
+    assert result["status"] == "unclear"
+    assert any("availability" in reason.lower() for reason in result["reasons"])
