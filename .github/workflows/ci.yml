@@ -5,6 +5,7 @@ on:
     paths:
       - ".github/workflows/**"
       - "render.yaml"
+      - "render-preview.yaml"
       - "backend/**"
       - "frontend/**"
       - "pyproject.toml"
@@ -15,6 +16,7 @@ on:
     paths:
       - ".github/workflows/**"
       - "render.yaml"
+      - "render-preview.yaml"
       - "backend/**"
       - "frontend/**"
       - "pyproject.toml"
@@ -107,7 +109,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24.12.0"
       - run: npm install
       - run: npm audit --audit-level=high
       - run: npm run build
@@ -119,6 +121,7 @@ jobs:
           VITE_FIREBASE_APP_ID: 1:123456789:web:smoketest
           VITE_TERMS_VERSION: draft
           VITE_PRIVACY_VERSION: draft
+          VITE_PREVIEW_SIGNUP_ENABLED: "false"
         run: |
           set -euo pipefail
           npm run dev -- --host 127.0.0.1 --port 5173 --strictPort > /tmp/nustmailkr-web.log 2>&1 &
@@ -133,7 +136,9 @@ jobs:
           curl --silent --fail http://127.0.0.1:5173/src/main.tsx -o /tmp/nustmailkr-main.js
           curl --silent --fail http://127.0.0.1:5173/src/App.tsx -o /tmp/nustmailkr-app.js
           curl --silent --fail http://127.0.0.1:5173/src/firebase.ts -o /tmp/nustmailkr-firebase.js
+          curl --silent --fail http://127.0.0.1:5173/src/AuthGate.tsx -o /tmp/nustmailkr-auth.js
           grep -q 'createRoot' /tmp/nustmailkr-main.js
           grep -q 'AuthGate' /tmp/nustmailkr-app.js
           grep -q 'initializeApp' /tmp/nustmailkr-firebase.js
+          grep -q 'Registration is disabled' /tmp/nustmailkr-auth.js
           echo "Frontend HTTP smoke test passed: Vite served the app shell and transformed React/Firebase modules."
