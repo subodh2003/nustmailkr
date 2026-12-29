@@ -353,7 +353,8 @@ def test_email_draft_uses_zero_cost_template_generation(client: TestClient):
         "source_urls": ["https://example.test/company"],
     })
     assert research.status_code == 201
-    draft = client.post(f"/api/jobs/{job.json()[\"id\"]}/email-drafts", json={})
+    job_id = job.json()["id"]
+    draft = client.post(f"/api/jobs/{job_id}/email-drafts", json={})
     assert draft.status_code == 201
     assert draft.json()["status"] == "Draft"
     assert "Backend Developer" in draft.json()["subject"]
