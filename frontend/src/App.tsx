@@ -1,5 +1,5 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
-import { api, Application, Contact, EmailDraft, Job, MatchRow, Profile, Research } from "./api";
+import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
+import { api, Application, Contact, EmailDraft, GmailStatus, Job, MatchRow, Profile, Research } from "./api";
 
 type Page = "Overview" | "Discover Jobs" | "Shortlisted" | "Company Research" | "Recruiter Contacts" | "Email Drafts" | "Applications" | "Settings";
 const pages: Page[] = ["Overview", "Discover Jobs", "Shortlisted", "Company Research", "Recruiter Contacts", "Email Drafts", "Applications", "Settings"];
@@ -21,6 +21,7 @@ export default function App() {
   const [research, setResearch] = useState<Research[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [drafts, setDrafts] = useState<EmailDraft[]>([]);
+  const [gmail, setGmail] = useState<GmailStatus | null>(null);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -33,10 +34,10 @@ export default function App() {
   async function refresh() {
     setLoading(true); setError("");
     try {
-      const [p, j, m, a, r, c, d] = await Promise.all([
-        api.profile(), api.jobs(), api.matches(), api.applications(), api.research(), api.contacts(), api.drafts(),
+      const [p, j, m, a, r, c, d, g] = await Promise.all([
+        api.profile(), api.jobs(), api.matches(), api.applications(), api.research(), api.contacts(), api.drafts(), api.gmailStatus(),
       ]);
-      setProfile(p); setJobs(j); setMatches(m); setApplications(a); setResearch(r); setContacts(c); setDrafts(d);
+      setProfile(p); setJobs(j); setMatches(m); setApplications(a); setResearch(r); setContacts(c); setDrafts(d); setGmail(g);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load the workspace.");
     } finally { setLoading(false); }
@@ -73,6 +74,27 @@ export default function App() {
   async function updateStatus(id: number, status: string) {
     try { await api.updateApplication(id, status); await refresh(); }
     catch (e) { setError(e instanceof Error ? e.message : "Could not update status."); }
+  }
+  async function connectGmail() {
+    setBusy(true); setError("");
+    try { const result = await api.gmailConnect(); window.location.assign(result.authorization_url); }
+    catch (e) { setError(e instanceof Error ? e.message : "Could not start Gmail connection."); }
+    finally { setBusy(false); }
+  }
+  async function syncReplies() {
+    setBusy(true); setError(""); setNotice("");
+    try { const result = await api.syncGmailReplies(); await refresh(); setNotice("Synced " + result.new_replies + " new Gmail replies."); }
+    catch (e) { setError(e instanceof Error ? e.message : "Gmail reply sync failed."); }
+    finally { setBusy(false); }
+  }
+  async function uploadResume(id: number, file: File) {
+    await api.uploadResume(id, file); await refresh(); setNotice("Resume PDF attached to the draft.");
+  }
+  async function sendDraft(id: number) {
+    setBusy(true); setError(""); setNotice("");
+    try { await api.sendDraft(id); await refresh(); setNotice("Approved email sent through Gmail."); }
+    catch (e) { setError(e instanceof Error ? e.message : "Email could not be sent."); }
+    finally { setBusy(false); }
   }
 
   const visibleJobs = jobs.filter((job) => {
@@ -130,14 +152,17 @@ export default function App() {
           </section>}
           {page === "Company Research" && <ResearchPage records={research} onCreated={async (data) => { await api.createResearch(data); await refresh(); setNotice("Company research saved with source URLs."); }} />}
           {page === "Recruiter Contacts" && <ContactsPage contacts={contacts} onCreated={async (data) => { await api.createContact(data); await refresh(); setNotice("Contact saved as unverified until you check the evidence."); }} onVerify={async (id, verified) => { await api.verifyContact(id, verified); await refresh(); }} />}
-          {page === "Email Drafts" && <DraftsPage jobs={jobs} contacts={contacts} drafts={drafts} onGenerate={async (jobId, contactId) => { await api.generateDraft(jobId, contactId); await refresh(); setNotice("Personalised draft generated. Review it before approval."); }} onSave={async (id, subject, body) => { await api.updateDraft(id, subject, body); await refresh(); setNotice("Draft updated."); }} onApprove={async (id) => { await api.approveDraft(id); await refresh(); setNotice("Draft approved. It has not been sent."); }} />}
+          {page === "Email Drafts" && <DraftsPage jobs={jobs} contacts={contacts} drafts={drafts} gmailConnected={Boolean(gmail?.connected_accounts.length)} onGenerate={async (jobId, contactId) => { await api.generateDraft(jobId, contactId); await refresh(); setNotice("Personalised draft generated. Review it before approval."); }} onSave={async (id, subject, body) => { await api.updateDraft(id, subject, body); await refresh(); setNotice("Draft updated."); }} onApprove={async (id) => { await api.approveDraft(id); await refresh(); setNotice("Draft approved. It has not been sent."); }} onUpload={uploadResume} onSend={sendDraft} />}
           {page === "Applications" && <div className="panel table-panel"><div className="panel-head"><div><h2>Application tracker</h2><p>{activeApplications.length} active applications</p></div></div><ApplicationTable applications={applications} onStatus={updateStatus} /></div>}
-          {page === "Settings" && profile && <ProfileSettings profile={profile} onSave={async (values) => {
-            setBusy(true);
-            try { const p = await api.updateProfile(values); setProfile(p); setNotice("Candidate profile saved."); }
-            catch (e) { setError(e instanceof Error ? e.message : "Profile update failed."); }
-            finally { setBusy(false); }
-          }} busy={busy} />}
+          {page === "Settings" && profile && <section className="stack">
+            <GmailSettings gmail={gmail} busy={busy} onConnect={connectGmail} onSync={syncReplies} />
+            <ProfileSettings profile={profile} onSave={async (values) => {
+              setBusy(true);
+              try { const p = await api.updateProfile(values); setProfile(p); setNotice("Candidate profile saved."); }
+              catch (e) { setError(e instanceof Error ? e.message : "Profile update failed."); }
+              finally { setBusy(false); }
+            }} busy={busy} />
+          </section>}
         </>}
         <footer>Jobspace · Public-source listings only · Email sending always requires approval</footer>
       </div>
@@ -281,7 +306,14 @@ function ContactsPage({ contacts, onCreated, onVerify }: { contacts: Contact[]; 
   </div>;
 }
 
-function DraftsPage({ jobs, contacts, drafts, onGenerate, onSave, onApprove }: { jobs: Job[]; contacts: Contact[]; drafts: EmailDraft[]; onGenerate: (jobId: number, contactId: number | null) => Promise<void>; onSave: (id: number, subject: string, body: string) => Promise<void>; onApprove: (id: number) => Promise<void> }) {
+function DraftsPage({ jobs, contacts, drafts, gmailConnected, onGenerate, onSave, onApprove, onUpload, onSend }: {
+  jobs: Job[]; contacts: Contact[]; drafts: EmailDraft[]; gmailConnected: boolean;
+  onGenerate: (jobId: number, contactId: number | null) => Promise<void>;
+  onSave: (id: number, subject: string, body: string) => Promise<void>;
+  onApprove: (id: number) => Promise<void>;
+  onUpload: (id: number, file: File) => Promise<void>;
+  onSend: (id: number) => Promise<void>;
+}) {
   const [jobId, setJobId] = useState("");
   const [contactId, setContactId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -295,25 +327,62 @@ function DraftsPage({ jobs, contacts, drafts, onGenerate, onSave, onApprove }: {
     finally { setBusy(false); }
   }
   return <div className="stack">
-    <form className="panel ingest-panel" onSubmit={generate}><div><h2>Generate personalised email</h2><p>Requires source-backed company research and an OpenAI API key in the backend environment.</p></div>
+    <form className="panel ingest-panel" onSubmit={generate}><div><h2>Generate personalised email</h2><p>Requires source-backed company research and an OpenAI API key.</p></div>
       <div className="ingest-fields"><select value={jobId} onChange={(e) => { setJobId(e.target.value); setContactId(""); }} required><option value="">Select job</option>{jobs.map((j) => <option value={j.id} key={j.id}>{j.company_name} — {j.title}</option>)}</select><select value={contactId} onChange={(e) => setContactId(e.target.value)}><option value="">No named contact</option>{companyContacts.map((c) => <option value={c.id} key={c.id}>{c.name || c.designation || "Contact"} {c.verified ? "· verified" : "· unverified"}</option>)}</select><button className="btn btn-primary" disabled={busy || !jobId}>{busy ? "Generating…" : "Generate draft"}</button></div>
     </form>
-    <div className="panel"><div className="panel-head"><div><h2>Email drafts</h2><p>{drafts.length} saved drafts and approvals</p></div></div>
-      {drafts.length ? <div className="draft-list">{drafts.map((d) => <DraftCard key={d.id} draft={d} job={jobs.find((j) => j.id === d.job_id)} onSave={onSave} onApprove={onApprove} />)}</div> : <Empty title="No email drafts yet" detail="Save company research and generate a role-specific draft." />}
+    <div className="panel"><div className="panel-head"><div><h2>Email drafts</h2><p>{drafts.length} saved · Gmail {gmailConnected ? "connected" : "not connected"}</p></div></div>
+      {drafts.length ? <div className="draft-list">{drafts.map((d) => <DraftCard key={d.id} draft={d} job={jobs.find((j) => j.id === d.job_id)} gmailConnected={gmailConnected} onSave={onSave} onApprove={onApprove} onUpload={onUpload} onSend={onSend} />)}</div> : <Empty title="No email drafts yet" detail="Save company research and generate a role-specific draft." />}
     </div>
   </div>;
 }
 
-function DraftCard({ draft, job, onSave, onApprove }: { draft: EmailDraft; job?: Job; onSave: (id: number, subject: string, body: string) => Promise<void>; onApprove: (id: number) => Promise<void> }) {
+function DraftCard({ draft, job, gmailConnected, onSave, onApprove, onUpload, onSend }: {
+  draft: EmailDraft; job?: Job; gmailConnected: boolean;
+  onSave: (id: number, subject: string, body: string) => Promise<void>;
+  onApprove: (id: number) => Promise<void>;
+  onUpload: (id: number, file: File) => Promise<void>;
+  onSend: (id: number) => Promise<void>;
+}) {
   const [subject, setSubject] = useState(draft.subject);
   const [body, setBody] = useState(draft.body);
   const [busy, setBusy] = useState(false);
+  async function upload(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    setBusy(true);
+    try { await onUpload(draft.id, file); }
+    catch (e) { alert(e instanceof Error ? e.message : "Resume upload failed."); }
+    finally { setBusy(false); input.value = ""; }
+  }
   return <article className="draft-card"><div className="draft-header"><div><b>{job?.title || "Job"} · {job?.company_name || "Company"}</b><span>{draft.recipient || "No verified recipient email"} · {new Date(draft.created_at).toLocaleString()}</span></div><Status value={draft.status} /></div>
     <label>Subject<input value={subject} disabled={draft.status !== "Draft"} onChange={(e) => setSubject(e.target.value)} /></label>
     <label>Message<textarea rows={8} value={body} disabled={draft.status !== "Draft"} onChange={(e) => setBody(e.target.value)} /></label>
-    {draft.resume_attachment_required && <div className="draft-warning">Resume attachment required before sending. This application currently does not send email.</div>}
-    <div className="form-footer"><span>Approval does not send the message.</span>{draft.status === "Draft" && <div className="draft-buttons"><button type="button" className="btn btn-secondary" disabled={busy} onClick={async () => { setBusy(true); try { await onSave(draft.id, subject, body); } finally { setBusy(false); } }}>Save changes</button><button type="button" className="btn btn-primary" disabled={busy || !draft.recipient} onClick={async () => { setBusy(true); try { await onApprove(draft.id); } finally { setBusy(false); } }}>Approve draft</button></div>}</div>
+    {draft.status !== "Sent" && <label>Resume PDF<input type="file" accept="application/pdf,.pdf" onChange={upload} disabled={busy} /><small>{draft.resume_filename ? "Attached: " + draft.resume_filename : "A PDF resume is required before sending."}</small></label>}
+    <div className="form-footer"><span>{draft.status === "Sent" ? "Email sent through Gmail." : "Approval does not send the message."}</span>
+      {draft.status === "Draft" && <div className="draft-buttons">
+        <button type="button" className="btn btn-secondary" disabled={busy} onClick={async () => { setBusy(true); try { await onSave(draft.id, subject, body); } finally { setBusy(false); } }}>Save changes</button>
+        <button type="button" className="btn btn-primary" disabled={busy || !draft.recipient} onClick={async () => { setBusy(true); try { await onApprove(draft.id); } finally { setBusy(false); } }}>Approve draft</button>
+      </div>}
+      {draft.status === "Approved" && <div className="draft-buttons"><button type="button" className="btn btn-primary" disabled={busy || !gmailConnected || (draft.resume_attachment_required && !draft.resume_filename)} onClick={async () => { setBusy(true); try { await onSend(draft.id); } finally { setBusy(false); } }}>Send approved email</button></div>}
+    </div>
   </article>;
+}
+
+function GmailSettings({ gmail, busy, onConnect, onSync }: {
+  gmail: GmailStatus | null; busy: boolean; onConnect: () => void; onSync: () => void;
+}) {
+  const accounts = gmail?.connected_accounts ?? [];
+  return <div className="panel gmail-settings">
+    <div className="panel-head"><div><h2>Gmail integration</h2><p>Google OAuth for approved drafts, sending and reply sync.</p></div><Status value={accounts.length ? "Connected" : "Not connected"} /></div>
+    {!gmail?.configured && <div className="draft-warning">Configure GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI, APP_SECRET_KEY and TOKEN_ENCRYPTION_KEY in the backend environment.</div>}
+    {accounts.map((email) => <div className="preference-item" key={email}><span>Connected account</span><b>{email}</b></div>)}
+    <div className="gmail-actions">
+      {gmail?.configured && accounts.length === 0 && <button className="btn btn-primary" disabled={busy} onClick={onConnect}>Connect Gmail with Google OAuth</button>}
+      {accounts.length > 0 && <button className="btn btn-secondary" disabled={busy} onClick={onSync}>Sync Gmail replies</button>}
+    </div>
+    <p className="settings-note">Tokens are encrypted at rest. Sending is available only for drafts you explicitly approve and requires a PDF resume.</p>
+  </div>;
 }
 
 function ProfileSettings({ profile, onSave, busy }: { profile: Profile; onSave: (v: Partial<Profile>) => Promise<void>; busy: boolean }) {

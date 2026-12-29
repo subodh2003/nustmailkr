@@ -30,9 +30,10 @@ export type Contact = {
   linkedin_url: string | null; public_email: string | null; evidence_url: string;
   verified: boolean; created_at: string;
 };
+export type GmailStatus = { configured: boolean; connected_accounts: string[] };
 export type EmailDraft = {
   id: number; job_id: number; contact_id: number | null; recipient: string | null;
-  subject: string; body: string; status: string; resume_attachment_required: boolean;
+  subject: string; body: string; status: string; resume_attachment_required: boolean; resume_filename: string | null;
   approved_at: string | null; sent_at: string | null; created_at: string;
 };
 
@@ -74,4 +75,19 @@ export const api = {
     request<EmailDraft>("/email-drafts/" + id, { method: "PUT", body: JSON.stringify({ subject, body }) }),
   approveDraft: (id: number) =>
     request<EmailDraft>("/email-drafts/" + id + "/approve", { method: "POST" }),
+  gmailStatus: () => request<GmailStatus>("/integrations/gmail/status"),
+  gmailConnect: () => request<{ authorization_url: string }>("/integrations/gmail/connect"),
+  syncGmailReplies: () => request<{ new_replies: number }>("/integrations/gmail/replies/sync", { method: "POST" }),
+  uploadResume: async (id: number, file: File) => {
+    const data = new FormData();
+    data.append("file", file);
+    const response = await fetch(API_BASE + "/email-drafts/" + id + "/resume", { method: "POST", body: data });
+    if (!response.ok) {
+      const body = await response.json().catch(() => null);
+      throw new Error(body?.detail ?? "Resume upload failed (" + response.status + ")");
+    }
+    return response.json() as Promise<EmailDraft>;
+  },
+  sendDraft: (id: number) =>
+    request<{ draft_id: number; message_id: string; thread_id: string }>("/email-drafts/" + id + "/send", { method: "POST" }),
 };

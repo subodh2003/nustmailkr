@@ -87,3 +87,15 @@ cd frontend && npm run build
 ## Security notes
 
 Secrets belong in \`.env\`, never frontend variables or source control. The current build is single-user without authentication; do not expose it publicly. Gmail credentials are not stored because Gmail OAuth has not been implemented. Use a strong PostgreSQL password before deploying beyond local development.
+
+
+## Gmail OAuth setup
+
+1. In Google Cloud Console, create a Web application OAuth client and enable the Gmail API.
+2. Add `http://localhost:8000/api/integrations/gmail/callback` as an authorised redirect URI.
+3. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `APP_SECRET_KEY` and `TOKEN_ENCRYPTION_KEY` in `.env`.
+4. Generate `APP_SECRET_KEY` with `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+5. Generate the Fernet key with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
+6. Open Settings → Gmail integration → Connect Gmail and complete Google's consent screen.
+
+Tokens are encrypted at rest. The integration requests Gmail send and read-only scopes. Review and edit every generated email, verify the recipient's public evidence, upload a PDF resume (maximum 10 MB), and approve before pressing the separate **Send approved email** action. Approval alone never sends. Use **Sync Gmail replies** in Settings to record incoming thread replies.
