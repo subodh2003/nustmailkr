@@ -421,6 +421,9 @@ def _validate_board(kind: str, board_key: str) -> None:
 
 
 def _check_saved_board_capacity(db: Session, owner_id: str, kind: str, board_key: str) -> None:
+    # Serialize quota checks for authenticated accounts to prevent concurrent
+    # requests from saving more boards than the account's allowance.
+    db.scalar(select(UserAccount.uid).where(UserAccount.uid == owner_id).with_for_update())
     existing = db.scalar(select(JobSource.id).where(
         JobSource.owner_id == owner_id,
         JobSource.kind == kind,
@@ -550,6 +553,19 @@ def update_source(source_id: int, payload: JobSourceUpdate, db: Session = Depend
     db.commit()
     db.refresh(source)
     return source
+
+
+@router.delete("/sources/{source_id}")
+def delete_source(source_id: int, db: Session = Depends(get_db)):
+    source = db.scalar(select(JobSource).where(
+        JobSource.id == source_id,
+        JobSource.owner_id == current_user_id(),
+    ))
+    if source is None:
+        raise HTTPException(status_code=404, detail="Job board not found.")
+    db.delete(source)
+    db.commit()
+    return {"deleted": True}
 
 
 @router.post("/sources/{kind}/{board_key}/ingest", response_model=IngestResult)
