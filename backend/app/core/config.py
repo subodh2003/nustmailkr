@@ -18,8 +18,6 @@ class Settings(BaseSettings):
     global_ai_daily_limit: int = 0
     app_secret_key: str | None = None
     token_encryption_key: str | None = None
-    openai_api_key: str | None = None
-    openai_model: str = "gpt-4.1-mini"
     google_client_id: str | None = None
     google_client_secret: str | None = None
     google_redirect_uri: str = "http://localhost:8000/api/integrations/gmail/callback"
