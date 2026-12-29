@@ -463,3 +463,17 @@ def test_email_drafts_and_resume_files_are_private_per_account(client: TestClien
         files={"file": ("resume.pdf", b"%PDF-123", "application/pdf")},
     )
     assert own_upload.status_code == 200
+
+
+def test_preview_uid_allowlist_is_exact_and_closed_by_default(monkeypatch):
+    from app.core.config import settings
+    from app.main import preview_uid_allowed
+
+    monkeypatch.setattr(settings, "preview_allowed_uids", "owner-uid, second-uid")
+    assert preview_uid_allowed("owner-uid")
+    assert preview_uid_allowed("second-uid")
+    assert not preview_uid_allowed("owner")
+    assert not preview_uid_allowed("other-uid")
+
+    monkeypatch.setattr(settings, "preview_allowed_uids", "")
+    assert not preview_uid_allowed("owner-uid")
