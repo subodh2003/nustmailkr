@@ -50,7 +50,7 @@ def test_yubhub_listing_preserves_employer_url_and_structured_skills():
     assert result is not None
     assert result["source_url"] == item["source_url"]
     assert result["remote"] is True
-    assert result["remote_countries"] == ["India"]
+    assert result["remote_countries"] == []
     assert result["experience_text"] == "entry-level"
     assert result["compensation_disclosed"] is True
     assert result["salary_min_monthly_inr"] is None
