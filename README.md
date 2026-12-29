@@ -77,6 +77,8 @@ The app uses public board endpoints, does not fabricate job records and marks pr
 
 ## Gmail safety
 
+For a Google OAuth consent screen configured as External + Testing, refresh tokens for Gmail scopes expire after seven days. Add the Google account you use to the test-user list; expect to reconnect weekly while testing. For persistent use beyond testing, publish the OAuth app and complete whatever verification Google requires for the requested Gmail scopes. See [Google's refresh-token rules](https://developers.google.com/identity/protocols/oauth2#expiration) and [Gmail scope requirements](https://developers.google.com/workspace/gmail/api/auth/scopes).
+
 Gmail requests `gmail.send`, `gmail.readonly`, `openid` and `email`. OAuth state is signed, short-lived and single-use. Access and refresh tokens are encrypted at rest. Sending requires an explicitly approved draft, a contact whose public email has been manually verified, and a PDF resume uploaded to the draft. A network timeout leaves the draft in `Sending` so it cannot be resent accidentally; check Gmail before taking recovery action.
 
 ## Tests
