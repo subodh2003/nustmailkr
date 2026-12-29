@@ -23,7 +23,7 @@ GMAIL_SCOPES = [
     "openid",
     "email",
     "https://www.googleapis.com/auth/gmail.send",
-    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/gmail.metadata",
 ]
 MAX_RESUME_BYTES = 5 * 1024 * 1024
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -397,7 +397,7 @@ async def sync_gmail_replies(db: Session = Depends(get_db)):
             try:
                 response = await client.get(
                     f"{GMAIL_API}/threads/{thread_id}",
-                    params={"format": "full"},
+                    params={"format": "metadata", "metadataHeaders": ["From", "Subject", "Date"]},
                     headers={"Authorization": f"Bearer {access_token}"},
                 )
             except httpx.RequestError as exc:
