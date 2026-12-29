@@ -275,6 +275,9 @@ class AccountUsageRead(BaseModel):
     active_applications: int
     active_application_limit: int
     active_applications_remaining: int
+    resume_storage_used_bytes: int
+    resume_storage_limit_bytes: int
+    resume_storage_remaining_bytes: int
     email_sends_limit: int
     email_sends_remaining: int
     email_sending_enabled: bool
