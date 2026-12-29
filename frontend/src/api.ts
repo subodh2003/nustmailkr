@@ -105,6 +105,8 @@ export const api = {
     request<EmailDraft>("/email-drafts/" + id + "/approve", { method: "POST" }),
   gmailStatus: () => request<GmailStatus>("/integrations/gmail/status"),
   gmailConnect: () => request<{ authorization_url: string }>("/integrations/gmail/connect"),
+  disconnectGmail: () => request<{ disconnected: boolean; google_access_revoked: boolean; manual_revocation_url: string | null }>(
+    "/integrations/gmail", { method: "DELETE" }),
   syncGmailReplies: () => request<{ new_replies: number }>("/integrations/gmail/replies/sync", { method: "POST" }),
   uploadResume: async (id: number, file: File) => {
     const data = new FormData();
@@ -127,6 +129,7 @@ export const api = {
 
 export type AccountUsage = {
   active_applications: number; active_application_limit: number; active_applications_remaining: number;
+  saved_job_boards: number; saved_job_board_limit: number; saved_job_boards_remaining: number;
   resume_storage_used_bytes: number; resume_storage_limit_bytes: number; resume_storage_remaining_bytes: number;
   email_sends_today: number; email_sends_limit: number; email_sends_remaining: number;
   email_sending_enabled: boolean; ai_drafts_today: number; ai_drafts_limit: number;
