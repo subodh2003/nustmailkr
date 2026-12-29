@@ -1,31 +1,38 @@
 # Job Search & Outreach Platform
 
-Personal-first job discovery, eligibility screening and application tracking. The repository is being built in phases; integrations that need external accounts remain opt-in.
+Personal-first job discovery, eligibility screening, company research and application outreach. This is a modular foundation; integrations that need external accounts remain opt-in and are never represented as connected until configured.
 
-## Implemented in the current development branch
+## Implemented
 
 - FastAPI backend with SQLAlchemy persistence, PostgreSQL/SQLite configuration and Alembic migrations.
-- Seeded, editable candidate profile with education, skills, projects, links and job preferences.
-- Public job-board ingestion adapters for Greenhouse, Lever and Ashby.
-- Listing URL/source-ID deduplication, source fetch timestamps and per-listing verification timestamps.
-- Rule-based compatibility score (0–100), skill gaps and explicit eligible, unclear and rejected outcomes.
-- Conservative checks for experience, education, location, remote eligibility from India, published compensation, bonds and excluded employers.
-- Application tracker with duplicate-application protection and manual status updates.
-- React, TypeScript, Vite and Tailwind dashboard for discovery, shortlist review, candidate settings and application tracking.
+- Editable candidate profile including education, skills, projects, links and matching preferences.
+- Public job-board adapters for Greenhouse, Lever and Ashby; duplicate protection, source refresh times and active/inactive tracking.
+- Rule-based match score (0–100), skill gaps, reasons and separate eligible / unclear / rejected states. Missing experience, degree or remote-from-India information is not silently treated as eligible.
+- Conservative checks for role type, experience, education, location, remote eligibility, compensation, bonds and excluded employers.
+- Evidence-linked company research records. Facts are manually entered with source URLs; the app does not claim to autonomously verify internal company information.
+- Recruiter/contact records with evidence URLs and a manual verification step. No guessed email patterns; unverified contacts cannot be used as approved email recipients.
+- OpenAI-powered personalised email draft generation from the candidate profile, job listing and stored company research. Drafts are editable.
+- Explicit draft approval state. Approval does not send email; resume attachment remains a send-time requirement.
+- Application tracking, status history and follow-up records.
+- React, TypeScript, Vite and Tailwind dashboard for overview, job discovery, shortlist review, company research, contacts, email drafts, applications and editable candidate settings.
 - Docker Compose services for PostgreSQL, Redis, API and frontend; GitHub Actions checks for backend and frontend.
 
-## Not implemented yet
+## Not implemented / integration limits
 
-Scheduled discovery/Celery tasks, full job re-verification and closure detection, richer company research, verified recruiter/contact discovery, AI email generation, Gmail OAuth/drafts/reply sync, approval-based email sending and application event history are follow-on phases. The UI does not claim those integrations are connected.
+- Company research and recruiter discovery are not autonomous web crawlers. Add only publicly documented facts and professional contacts with evidence links.
+- Gmail OAuth, draft sync, message sending, reply sync and email history from Gmail are not connected yet. No email is sent by this application.
+- Celery/Redis services are included in the runtime, but scheduled discovery and follow-up jobs are not wired yet.
+- Multi-user authentication and authorization are not implemented. Run only on a trusted local machine/network; do not expose this service publicly.
+- Some job boards do not expose salary, degree or experience fields through their public endpoints. These are not fabricated; use the original job description and mark unclear listings for review.
 
 ## Quick start with Docker
 
-1. Copy .env.example to .env.
-2. Run docker compose up --build.
-3. Open the dashboard at http://localhost:5173.
-4. Open the API docs at http://localhost:8000/docs.
+1. Copy \`.env.example\` to \`.env\`.
+2. Add your OpenAI API key to \`.env\` only when you want to generate drafts.
+3. Run \`docker compose up --build\`.
+4. Open the dashboard at http://localhost:5173 and API docs at http://localhost:8000/docs.
 
-The database is persisted in the postgres_data Docker volume.
+The database is persisted in the \`postgres_data\` Docker volume.
 
 ## Local development
 
@@ -35,8 +42,8 @@ Backend:
 python -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
+cp .env.example .env
 export PYTHONPATH=backend
-export DATABASE_URL=sqlite:///./jobs.db
 alembic upgrade head
 uvicorn app.main:app --app-dir backend --reload
 \`\`\`
@@ -49,19 +56,25 @@ npm install
 npm run dev
 \`\`\`
 
-Set VITE_API_BASE_URL when the API is not at http://localhost:8000/api.
+Set \`VITE_API_BASE_URL\` when the API is not at \`http://localhost:8000/api\`.
 
-## Job-board ingestion
+## Job-board discovery
 
-Use a public board slug from the platform's company careers URL:
+Enter a company board slug from its careers page in Discover Jobs:
 
-- POST /api/sources/greenhouse/{board_slug}/ingest
-- POST /api/sources/lever/{site_slug}/ingest
-- POST /api/sources/ashby/{board_name}/ingest
+- Greenhouse: \`POST /api/sources/greenhouse/{board_slug}/ingest\`
+- Lever: \`POST /api/sources/lever/{site_slug}/ingest\`
+- Ashby: \`POST /api/sources/ashby/{board_name}/ingest\`
 
-The API imports records returned by the public job-board endpoints. It does not scrape sites that disallow access. Imported listings may not include salary, degree or experience fields; those gaps are visible to the matching engine and can lead to an unclear result. A successful source fetch confirms that the endpoint returned a listing, not that the employer independently reconfirmed the vacancy.
+You can set the display company name as an optional \`company_name\` query parameter. The app uses public board endpoints, does not scrape sites that disallow access, and never fabricates records. A source refresh updates verification timestamps and marks previously imported jobs absent from the returned board as inactive. This is a source-feed check, not a manual confirmation from the employer.
 
-You can also add a listing manually with POST /api/jobs. Then call POST /api/jobs/evaluate-all or POST /api/jobs/{id}/evaluate.
+## Company research and contacts
+
+Add product descriptions, documented technology stack, recent initiatives and one or more public source URLs in Company Research. Only saved research is supplied to the email generator. Add professional recruiter contacts with an evidence URL. New contact records start unverified; review the evidence before marking an email verified. No email guessing is performed.
+
+## Email drafts
+
+Configure \`OPENAI_API_KEY\` and optionally \`OPENAI_MODEL\` in the backend environment. Generate a draft only after storing company research. The draft includes candidate project relevance, GitHub/LinkedIn, immediate availability and relocation/compensation instructions from the profile and listing. Review and edit every email. Approval only changes the internal draft status; Gmail sending and resume attachment are not implemented.
 
 ## Tests and checks
 
@@ -71,6 +84,6 @@ pytest
 cd frontend && npm run build
 \`\`\`
 
-## Important security notes
+## Security notes
 
-This first personal-use version does not include user authentication or authorization. Run it only on a trusted local network; do not expose the API or dashboard publicly. Keep API credentials in .env, never in frontend variables or source control. Gmail sending will require an explicit approval flow and will not be automated without confirmation. Use a strong PostgreSQL password before deploying beyond local development.
+Secrets belong in \`.env\`, never frontend variables or source control. The current build is single-user without authentication; do not expose it publicly. Gmail credentials are not stored because Gmail OAuth has not been implemented. Use a strong PostgreSQL password before deploying beyond local development.

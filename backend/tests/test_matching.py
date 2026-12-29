@@ -21,7 +21,7 @@ def job(**overrides):
         "location": "Pune, India",
         "remote": False,
         "remote_countries": [],
-        "description": "Fresher role for new graduate candidates.",
+        "description": "Fresher role for new graduate candidates. Computer Science degree.",
         "experience_text": "Fresher, 0-1 year",
         "min_experience_years": 0,
         "education_text": "Bachelors or Masters in Computer Science or related field",
@@ -57,8 +57,18 @@ def test_remote_roles_without_india_eligibility_are_unclear():
     assert result["status"] == "unclear"
 
 
+def test_remote_roles_not_available_in_india_are_rejected():
+    result = evaluate_job(profile(), job(remote=True, remote_countries=["US", "UK"], location="Remote"))
+    assert result["status"] == "rejected"
+
+
 def test_bond_over_candidate_limit_is_rejected():
     result = evaluate_job(profile(), job(bond_months=18))
+    assert result["status"] == "rejected"
+
+
+def test_bond_penalty_at_candidate_limit_is_rejected():
+    result = evaluate_job(profile(), job(bond_months=12, bond_penalty_inr=100000))
     assert result["status"] == "rejected"
 
 
@@ -72,6 +82,11 @@ def test_compensation_below_pune_minimum_is_rejected():
     assert result["status"] == "rejected"
 
 
+def test_other_city_uses_higher_minimum():
+    result = evaluate_job(profile(), job(location="Mumbai, India", salary_min_monthly_inr=25000))
+    assert result["status"] == "rejected"
+
+
 def test_non_development_role_is_rejected():
     result = evaluate_job(profile(), job(title="QA Engineer"))
     assert result["status"] == "rejected"
@@ -80,3 +95,8 @@ def test_non_development_role_is_rejected():
 def test_on_site_role_outside_preferred_cities_is_rejected():
     result = evaluate_job(profile(), job(location="Chennai, India"))
     assert result["status"] == "rejected"
+
+
+def test_c_plus_plus_developer_is_supported():
+    result = evaluate_job(profile(), job(title="C/C++ Developer"))
+    assert result["status"] == "eligible"

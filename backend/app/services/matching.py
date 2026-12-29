@@ -37,12 +37,13 @@ def evaluate_job(profile: CandidateProfile, job: JobListing) -> dict[str, Any]:
     hard_reject = False
     unclear = False
 
-    if any(re.search(r"\b" + re.escape(term) + r"\b", title) for term in BLOCKED_TERMS):
+    if any(term in title for term in map(_norm, BLOCKED_TERMS)):
         hard_reject = True
         reasons.append("Role is excluded by the candidate's software-development preferences.")
     elif not any(token in title for token in (
         "software engineer", "software developer", "backend", "systems engineer",
-        "python developer", "c developer", "infrastructure engineer", "networking engineer",
+        "python developer", "c developer", "c c developer", "infrastructure engineer",
+        "networking engineer",
     )):
         hard_reject = True
         reasons.append("Role title does not match the preferred software-development roles.")
@@ -61,21 +62,24 @@ def evaluate_job(profile: CandidateProfile, job: JobListing) -> dict[str, Any]:
     elif job.bond_months is None and job.bond_penalty_inr is None:
         reasons.append("Bond terms are not disclosed; verify before applying.")
 
+    normalized_fresher_terms = tuple(map(_norm, FRESHER_TERMS))
     if job.min_experience_years is not None:
         experience_score = 100 if job.min_experience_years <= 0 else 0
         if job.min_experience_years > 0:
             hard_reject = True
             reasons.append(f"Requires at least {job.min_experience_years:g} years of experience.")
-    elif any(term in description for term in FRESHER_TERMS):
+    elif any(term and term in description for term in normalized_fresher_terms):
         experience_score = 100
     else:
         experience_score = 0
         unclear = True
         reasons.append("Experience eligibility is unclear from the available listing.")
 
-    education_text = _norm(job.education_text or "")
+    education_text = _norm(job.education_text or job.description or "")
     if any(term in education_text for term in (
-        "computer science", "computer applications", "related field", "any discipline",
+        "computer science", "computer applications", "computer engineering",
+        "information technology", "related field", "any discipline",
+        "bachelor degree", "bachelor s degree", "master degree", "master s degree",
     )):
         education_score = 100
     else:

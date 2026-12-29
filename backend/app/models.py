@@ -36,7 +36,7 @@ class JobSource(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     kind: Mapped[str] = mapped_column(String(40))
     board_key: Mapped[str] = mapped_column(String(180))
-    company_name: Mapped[str] = mapped_column(String(180))
+    company_name: Mapped[str] = mapped_column(String(240))
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     last_fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -47,6 +47,7 @@ class JobListing(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     source_key: Mapped[str] = mapped_column(String(420), unique=True, index=True)
     source_kind: Mapped[str] = mapped_column(String(40))
+    source_board: Mapped[str] = mapped_column(String(180), default="")
     source_url: Mapped[str] = mapped_column(String(1000), unique=True)
     external_id: Mapped[str] = mapped_column(String(180))
     title: Mapped[str] = mapped_column(String(300), index=True)
@@ -100,6 +101,41 @@ class Application(Base):
     job: Mapped[JobListing] = relationship()
 
 
+class ApplicationEvent(Base):
+    __tablename__ = "application_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    application_id: Mapped[int] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"), index=True)
+    previous_status: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    new_status: Mapped[str] = mapped_column(String(40))
+    note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class FollowUp(Base):
+    __tablename__ = "follow_ups"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    application_id: Mapped[int] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"), index=True)
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    note: Mapped[str] = mapped_column(Text, default="")
+    completed: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CompanyResearch(Base):
+    __tablename__ = "company_research"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_name: Mapped[str] = mapped_column(String(240), index=True)
+    product_summary: Mapped[str] = mapped_column(Text)
+    technology_stack: Mapped[list] = mapped_column(JSON, default=list)
+    recent_initiatives: Mapped[list] = mapped_column(JSON, default=list)
+    role_relevance: Mapped[str] = mapped_column(Text, default="")
+    source_urls: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class RecruiterContact(Base):
     __tablename__ = "recruiter_contacts"
 
@@ -109,8 +145,9 @@ class RecruiterContact(Base):
     designation: Mapped[str | None] = mapped_column(String(180), nullable=True)
     linkedin_url: Mapped[str | None] = mapped_column(String(700), nullable=True)
     public_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
-    evidence_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    evidence_url: Mapped[str] = mapped_column(String(1000))
     verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class EmailDraft(Base):
@@ -123,6 +160,35 @@ class EmailDraft(Base):
     subject: Mapped[str] = mapped_column(String(300))
     body: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(32), default="Draft")
+    resume_attachment_required: Mapped[bool] = mapped_column(Boolean, default=True)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    job: Mapped[JobListing] = relationship()
+
+
+class EmailHistory(Base):
+    __tablename__ = "email_history"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email_draft_id: Mapped[int] = mapped_column(ForeignKey("email_drafts.id", ondelete="CASCADE"), index=True)
+    provider_message_id: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    provider_thread_id: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    recipient: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    subject: Mapped[str] = mapped_column(String(300))
+    event_type: Mapped[str] = mapped_column(String(32))
+    event_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class IntegrationAccount(Base):
+    __tablename__ = "integration_accounts"
+    __table_args__ = (UniqueConstraint("provider", "account_email", name="uq_integration_provider_account"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider: Mapped[str] = mapped_column(String(40))
+    account_email: Mapped[str] = mapped_column(String(320))
+    encrypted_access_token: Mapped[str] = mapped_column(Text)
+    encrypted_refresh_token: Mapped[str | None] = mapped_column(Text, nullable=True)
+    token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    scopes: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

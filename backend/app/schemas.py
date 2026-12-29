@@ -19,7 +19,6 @@ class ProfileUpdate(BaseModel):
 
 class ProfileRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-
     id: int
     full_name: str
     email: str
@@ -36,6 +35,7 @@ class ProfileRead(BaseModel):
 
 class JobCreate(BaseModel):
     source_kind: str = "manual"
+    source_board: str = ""
     source_url: str = Field(min_length=8, max_length=1000)
     external_id: str = Field(min_length=1, max_length=180)
     title: str = Field(min_length=2, max_length=300)
@@ -61,9 +61,9 @@ class JobCreate(BaseModel):
 
 class JobRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-
     id: int
     source_kind: str
+    source_board: str
     source_url: str
     external_id: str
     title: str
@@ -77,6 +77,7 @@ class JobRead(BaseModel):
     education_text: str | None
     required_skills: list[str]
     salary_min_monthly_inr: int | None
+    salary_max_monthly_inr: int | None
     stipend_monthly_inr: int | None
     compensation_disclosed: bool
     bond_months: int | None
@@ -113,7 +114,6 @@ class ApplicationUpdate(BaseModel):
 
 class ApplicationRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-
     id: int
     job_id: int
     status: str
@@ -122,6 +122,102 @@ class ApplicationRead(BaseModel):
     follow_up_at: datetime | None
     created_at: datetime
     job: JobRead
+
+
+class ApplicationEventRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    application_id: int
+    previous_status: str | None
+    new_status: str
+    note: str
+    created_at: datetime
+
+
+class FollowUpCreate(BaseModel):
+    due_at: datetime
+    note: str = ""
+
+
+class FollowUpRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    application_id: int
+    due_at: datetime
+    note: str
+    completed: bool
+    created_at: datetime
+
+
+class CompanyResearchCreate(BaseModel):
+    company_name: str = Field(min_length=2, max_length=240)
+    product_summary: str = Field(min_length=10)
+    technology_stack: list[str] = Field(default_factory=list)
+    recent_initiatives: list[dict[str, Any]] = Field(default_factory=list)
+    role_relevance: str = ""
+    source_urls: list[HttpUrl] = Field(min_length=1)
+
+
+class CompanyResearchRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    company_name: str
+    product_summary: str
+    technology_stack: list[str]
+    recent_initiatives: list[dict[str, Any]]
+    role_relevance: str
+    source_urls: list[str]
+    created_at: datetime
+
+
+class RecruiterContactCreate(BaseModel):
+    company_name: str = Field(min_length=2, max_length=240)
+    name: str | None = None
+    designation: str | None = None
+    linkedin_url: HttpUrl | None = None
+    public_email: str | None = None
+    evidence_url: HttpUrl
+
+
+class RecruiterContactRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    company_name: str
+    name: str | None
+    designation: str | None
+    linkedin_url: str | None
+    public_email: str | None
+    evidence_url: str
+    verified: bool
+    created_at: datetime
+
+
+class ContactVerification(BaseModel):
+    verified: bool
+
+
+class EmailDraftRequest(BaseModel):
+    contact_id: int | None = None
+
+
+class EmailDraftUpdate(BaseModel):
+    subject: str = Field(min_length=3, max_length=300)
+    body: str = Field(min_length=20)
+
+
+class EmailDraftRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    job_id: int
+    contact_id: int | None
+    recipient: str | None
+    subject: str
+    body: str
+    status: str
+    resume_attachment_required: bool
+    approved_at: datetime | None
+    sent_at: datetime | None
+    created_at: datetime
 
 
 class IngestResult(BaseModel):

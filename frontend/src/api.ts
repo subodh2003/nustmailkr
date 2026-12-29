@@ -6,10 +6,11 @@ export type Profile = {
   github_url: string; linkedin_url: string; preferences: Record<string, unknown>;
 };
 export type Job = {
-  id: number; source_kind: string; source_url: string; title: string; company_name: string;
-  location: string; remote: boolean; employment_type: string | null; experience_text: string | null;
-  required_skills: string[]; salary_min_monthly_inr: number | null; stipend_monthly_inr: number | null;
-  compensation_disclosed: boolean; published_at: string | null; active: boolean;
+  id: number; source_kind: string; source_board: string; source_url: string; title: string;
+  company_name: string; location: string; remote: boolean; employment_type: string | null;
+  experience_text: string | null; required_skills: string[]; salary_min_monthly_inr: number | null;
+  stipend_monthly_inr: number | null; compensation_disclosed: boolean; published_at: string | null;
+  active: boolean;
 };
 export type Match = {
   job_id: number; score: number; status: "eligible" | "unclear" | "rejected";
@@ -18,6 +19,21 @@ export type Match = {
 export type MatchRow = { job: Job; match: Match };
 export type Application = {
   id: number; job_id: number; status: string; notes: string; follow_up_at: string | null; job: Job;
+};
+export type Research = {
+  id: number; company_name: string; product_summary: string; technology_stack: string[];
+  recent_initiatives: Array<Record<string, unknown>>; role_relevance: string;
+  source_urls: string[]; created_at: string;
+};
+export type Contact = {
+  id: number; company_name: string; name: string | null; designation: string | null;
+  linkedin_url: string | null; public_email: string | null; evidence_url: string;
+  verified: boolean; created_at: string;
+};
+export type EmailDraft = {
+  id: number; job_id: number; contact_id: number | null; recipient: string | null;
+  subject: string; body: string; status: string; resume_attachment_required: boolean;
+  approved_at: string | null; sent_at: string | null; created_at: string;
 };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -36,9 +52,26 @@ export const api = {
   jobs: (q = "") => request<Job[]>("/jobs?limit=200" + (q ? "&q=" + encodeURIComponent(q) : "")),
   matches: (status?: string) => request<MatchRow[]>("/matches?limit=200" + (status ? "&status=" + status : "")),
   evaluateAll: () => request<{ evaluated: number }>("/jobs/evaluate-all", { method: "POST" }),
-  ingest: (kind: string, board: string) => request<{ fetched: number; inserted: number; duplicates: number; skipped: number }>(
-    "/sources/" + kind + "/" + encodeURIComponent(board) + "/ingest", { method: "POST" }),
+  ingest: (kind: string, board: string, companyName = "") =>
+    request<{ fetched: number; inserted: number; duplicates: number; skipped: number }>(
+      "/sources/" + kind + "/" + encodeURIComponent(board) + "/ingest" +
+      (companyName ? "?company_name=" + encodeURIComponent(companyName) : ""), { method: "POST" }),
   applications: () => request<Application[]>("/applications"),
   createApplication: (job_id: number) => request<Application>("/applications", { method: "POST", body: JSON.stringify({ job_id, status: "Discovered" }) }),
   updateApplication: (id: number, status: string) => request<Application>("/applications/" + id, { method: "PATCH", body: JSON.stringify({ status }) }),
+  research: () => request<Research[]>("/companies/research"),
+  createResearch: (payload: Omit<Research, "id" | "created_at">) =>
+    request<Research>("/companies/research", { method: "POST", body: JSON.stringify(payload) }),
+  contacts: () => request<Contact[]>("/contacts"),
+  createContact: (payload: Omit<Contact, "id" | "verified" | "created_at">) =>
+    request<Contact>("/contacts", { method: "POST", body: JSON.stringify(payload) }),
+  verifyContact: (id: number, verified: boolean) =>
+    request<Contact>("/contacts/" + id + "/verification", { method: "PATCH", body: JSON.stringify({ verified }) }),
+  drafts: () => request<EmailDraft[]>("/email-drafts"),
+  generateDraft: (jobId: number, contactId: number | null) =>
+    request<EmailDraft>("/jobs/" + jobId + "/email-drafts", { method: "POST", body: JSON.stringify({ contact_id: contactId }) }),
+  updateDraft: (id: number, subject: string, body: string) =>
+    request<EmailDraft>("/email-drafts/" + id, { method: "PUT", body: JSON.stringify({ subject, body }) }),
+  approveDraft: (id: number) =>
+    request<EmailDraft>("/email-drafts/" + id + "/approve", { method: "POST" }),
 };

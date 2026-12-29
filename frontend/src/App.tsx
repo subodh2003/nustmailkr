@@ -1,8 +1,8 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { api, Application, Job, MatchRow, Profile } from "./api";
+import { api, Application, Contact, EmailDraft, Job, MatchRow, Profile, Research } from "./api";
 
-type Page = "Overview" | "Discover Jobs" | "Shortlisted" | "Applications" | "Settings";
-const pages: Page[] = ["Overview", "Discover Jobs", "Shortlisted", "Applications", "Settings"];
+type Page = "Overview" | "Discover Jobs" | "Shortlisted" | "Company Research" | "Recruiter Contacts" | "Email Drafts" | "Applications" | "Settings";
+const pages: Page[] = ["Overview", "Discover Jobs", "Shortlisted", "Company Research", "Recruiter Contacts", "Email Drafts", "Applications", "Settings"];
 const statuses = ["Discovered", "Under Review", "Shortlisted", "Contact Found", "Email Drafted", "Email Sent", "Applied", "Follow-up Due", "Interview", "Rejected", "No Response", "Closed"];
 
 function money(value: number | null) {
@@ -18,19 +18,25 @@ export default function App() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [matches, setMatches] = useState<MatchRow[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
+  const [research, setResearch] = useState<Research[]>([]);
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [drafts, setDrafts] = useState<EmailDraft[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [board, setBoard] = useState("");
+  const [companyLabel, setCompanyLabel] = useState("");
   const [source, setSource] = useState("greenhouse");
 
   async function refresh() {
     setLoading(true); setError("");
     try {
-      const [p, j, m, a] = await Promise.all([api.profile(), api.jobs(), api.matches(), api.applications()]);
-      setProfile(p); setJobs(j); setMatches(m); setApplications(a);
+      const [p, j, m, a, r, c, d] = await Promise.all([
+        api.profile(), api.jobs(), api.matches(), api.applications(), api.research(), api.contacts(), api.drafts(),
+      ]);
+      setProfile(p); setJobs(j); setMatches(m); setApplications(a); setResearch(r); setContacts(c); setDrafts(d);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load the workspace.");
     } finally { setLoading(false); }
@@ -43,11 +49,8 @@ export default function App() {
 
   async function evaluate() {
     setBusy(true); setNotice(""); setError("");
-    try {
-      const result = await api.evaluateAll();
-      await refresh();
-      setNotice("Evaluated " + result.evaluated + " active listings.");
-    } catch (e) { setError(e instanceof Error ? e.message : "Evaluation failed."); }
+    try { const result = await api.evaluateAll(); await refresh(); setNotice("Evaluated " + result.evaluated + " active listings."); }
+    catch (e) { setError(e instanceof Error ? e.message : "Evaluation failed."); }
     finally { setBusy(false); }
   }
   async function ingest(event: FormEvent) {
@@ -55,18 +58,17 @@ export default function App() {
     if (!board.trim()) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      const result = await api.ingest(source, board.trim());
+      const result = await api.ingest(source, board.trim(), companyLabel.trim());
       await refresh();
       setNotice("Fetched " + result.fetched + "; added " + result.inserted + "; duplicates " + result.duplicates + "; skipped " + result.skipped + ".");
-      setBoard("");
+      setBoard(""); setCompanyLabel("");
     } catch (e) { setError(e instanceof Error ? e.message : "Import failed."); }
     finally { setBusy(false); }
   }
   async function apply(jobId: number) {
     setError(""); setNotice("");
-    try {
-      await api.createApplication(jobId); await refresh(); setNotice("Added to your application tracker.");
-    } catch (e) { setError(e instanceof Error ? e.message : "Could not create application."); }
+    try { await api.createApplication(jobId); await refresh(); setNotice("Added to your application tracker."); }
+    catch (e) { setError(e instanceof Error ? e.message : "Could not create application."); }
   }
   async function updateStatus(id: number, status: string) {
     try { await api.updateApplication(id, status); await refresh(); }
@@ -77,14 +79,25 @@ export default function App() {
     const q = search.toLowerCase();
     return !q || (job.title + " " + job.company_name + " " + job.location).toLowerCase().includes(q);
   });
+  const titles: Record<Page, string> = {
+    Overview: "A clear view of opportunities, fit and your application pipeline.",
+    "Discover Jobs": "Import live listings and inspect source-backed job details.",
+    Shortlisted: "Review eligible roles and listings that need human verification.",
+    "Company Research": "Store documented product, stack and engineering context for each employer.",
+    "Recruiter Contacts": "Keep recruiter details linked to public evidence. Unverified addresses are never used.",
+    "Email Drafts": "Generate, edit and approve role-specific emails. Sending is a separate integration step.",
+    Applications: "Keep every application, status change and follow-up in one place.",
+    Settings: "Keep your candidate profile and matching rules up to date.",
+  };
 
   return <div className="app-shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark">J</div><div><b>Jobspace</b><small>PERSONAL WORKSPACE</small></div></div>
       <div className="nav-label">WORKSPACE</div>
       <nav>{pages.map((item) => <button key={item} className={"nav-item " + (page === item ? "active" : "")} onClick={() => setPage(item)}>
-        <span className="nav-dot">{item === "Overview" ? "◫" : item === "Discover Jobs" ? "⌕" : item === "Shortlisted" ? "☆" : item === "Applications" ? "▤" : "⚙"}</span>{item}
+        <span className="nav-dot">{item === "Overview" ? "◫" : item === "Discover Jobs" ? "⌕" : item === "Shortlisted" ? "☆" : item === "Company Research" ? "◉" : item === "Recruiter Contacts" ? "♙" : item === "Email Drafts" ? "✉" : item === "Applications" ? "▤" : "⚙"}</span>{item}
         {item === "Applications" && applications.length > 0 && <span className="nav-count">{applications.length}</span>}
+        {item === "Email Drafts" && drafts.some((d) => d.status === "Draft") && <span className="nav-count">{drafts.filter((d) => d.status === "Draft").length}</span>}
       </button>)}</nav>
       <div className="sidebar-bottom">
         <div className="candidate-mini"><div className="avatar">{profile?.full_name?.split(" ").map((x) => x[0]).join("").slice(0, 2) || "SW"}</div><div><b>{profile?.full_name ?? "Candidate"}</b><small>{profile?.location ?? "Loading profile"}</small></div></div>
@@ -95,19 +108,19 @@ export default function App() {
     <main className="main-content">
       <header className="topbar"><div className="crumb">Workspace <span>/</span> {page}</div><div className="top-actions"><span className="today-label">Candidate workspace</span><button className="icon-btn" onClick={() => void refresh()} title="Refresh">↻</button></div></header>
       <div className="page-wrap">
-        <div className="page-heading"><div><div className="eyebrow">JOB SEARCH AUTOMATION</div><h1>{page}</h1><p>{page === "Overview" ? "A clear view of opportunities, fit and your application pipeline." : page === "Discover Jobs" ? "Import live listings and inspect source-backed job details." : page === "Shortlisted" ? "Review eligible roles and listings that need human verification." : page === "Applications" ? "Keep every application and follow-up in one place." : "Keep your candidate profile and matching rules up to date."}</p></div>
+        <div className="page-heading"><div><div className="eyebrow">JOB SEARCH AUTOMATION</div><h1>{page}</h1><p>{titles[page]}</p></div>
           <div className="heading-actions">{page !== "Settings" && <button className="btn btn-primary" onClick={() => void evaluate()} disabled={busy}>{busy ? "Working…" : "↻  Re-evaluate jobs"}</button>}</div>
         </div>
         {error && <div className="alert alert-error">{error}</div>}
         {notice && <div className="alert alert-success">{notice}</div>}
         {loading ? <div className="panel loading">Loading workspace…</div> : <>
-          {page === "Overview" && <Overview jobs={jobs} eligible={eligible} unclear={unclear} applications={applications} go={setPage} />}
+          {page === "Overview" && <Overview jobs={jobs} eligible={eligible} unclear={unclear} applications={applications} drafts={drafts} go={setPage} />}
           {page === "Discover Jobs" && <section className="stack">
             <form className="panel ingest-panel" onSubmit={ingest}>
               <div><h2>Import a company job board</h2><p>Fetch current public listings from Greenhouse, Lever or Ashby.</p></div>
-              <div className="ingest-fields"><select value={source} onChange={(e) => setSource(e.target.value)}><option value="greenhouse">Greenhouse</option><option value="lever">Lever</option><option value="ashby">Ashby</option></select><input value={board} onChange={(e) => setBoard(e.target.value)} placeholder="Company board slug" required /><button className="btn btn-primary" disabled={busy}>{busy ? "Importing…" : "Import jobs"}</button></div>
+              <div className="ingest-fields"><select value={source} onChange={(e) => setSource(e.target.value)}><option value="greenhouse">Greenhouse</option><option value="lever">Lever</option><option value="ashby">Ashby</option></select><input value={board} onChange={(e) => setBoard(e.target.value)} placeholder="Board slug" required /><input value={companyLabel} onChange={(e) => setCompanyLabel(e.target.value)} placeholder="Company display name (optional)" /><button className="btn btn-primary" disabled={busy}>{busy ? "Importing…" : "Import jobs"}</button></div>
             </form>
-            <div className="panel table-panel"><div className="panel-head"><div><h2>Discovered listings</h2><p>{jobs.length} stored jobs · duplicate URLs are rejected</p></div><input className="search-input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search title or company…" /></div><JobTable jobs={visibleJobs} matches={matches} applications={applications} onApply={apply} /></div>
+            <div className="panel table-panel"><div className="panel-head"><div><h2>Discovered listings</h2><p>{jobs.length} stored jobs · source refreshes mark missing listings inactive</p></div><input className="search-input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search title or company…" /></div><JobTable jobs={visibleJobs} matches={matches} applications={applications} onApply={apply} /></div>
           </section>}
           {page === "Shortlisted" && <section className="stack">
             <div className="split-head"><div><h2>Eligible opportunities</h2><p>Eligibility gates passed; review the original listing before applying.</p></div><span className="count-pill">{eligible.length} eligible</span></div>
@@ -115,6 +128,9 @@ export default function App() {
             <div className="split-head"><div><h2>Needs verification</h2><p>Education, experience or remote-from-India eligibility is not explicit in the source.</p></div><span className="count-pill muted">{unclear.length} unclear</span></div>
             <MatchList rows={unclear} applications={applications} onApply={apply} />
           </section>}
+          {page === "Company Research" && <ResearchPage records={research} onCreated={async (data) => { await api.createResearch(data); await refresh(); setNotice("Company research saved with source URLs."); }} />}
+          {page === "Recruiter Contacts" && <ContactsPage contacts={contacts} onCreated={async (data) => { await api.createContact(data); await refresh(); setNotice("Contact saved as unverified until you check the evidence."); }} onVerify={async (id, verified) => { await api.verifyContact(id, verified); await refresh(); }} />}
+          {page === "Email Drafts" && <DraftsPage jobs={jobs} contacts={contacts} drafts={drafts} onGenerate={async (jobId, contactId) => { await api.generateDraft(jobId, contactId); await refresh(); setNotice("Personalised draft generated. Review it before approval."); }} onSave={async (id, subject, body) => { await api.updateDraft(id, subject, body); await refresh(); setNotice("Draft updated."); }} onApprove={async (id) => { await api.approveDraft(id); await refresh(); setNotice("Draft approved. It has not been sent."); }} />}
           {page === "Applications" && <div className="panel table-panel"><div className="panel-head"><div><h2>Application tracker</h2><p>{activeApplications.length} active applications</p></div></div><ApplicationTable applications={applications} onStatus={updateStatus} /></div>}
           {page === "Settings" && profile && <ProfileSettings profile={profile} onSave={async (values) => {
             setBusy(true);
@@ -129,14 +145,17 @@ export default function App() {
   </div>;
 }
 
-function Overview({ jobs, eligible, unclear, applications, go }: { jobs: Job[]; eligible: MatchRow[]; unclear: MatchRow[]; applications: Application[]; go: (p: Page) => void }) {
-  const interviewCount = applications.filter((a) => a.status === "Interview").length;
+function Overview({ jobs, eligible, unclear, applications, drafts, go }: { jobs: Job[]; eligible: MatchRow[]; unclear: MatchRow[]; applications: Application[]; drafts: EmailDraft[]; go: (p: Page) => void }) {
+  const interviews = applications.filter((a) => a.status === "Interview").length;
   const followups = applications.filter((a) => a.status === "Follow-up Due").length;
+  const awaitingApproval = drafts.filter((d) => d.status === "Draft").length;
   const stats = [
     { label: "Jobs discovered", value: jobs.length, meta: "Stored source listings", tone: "blue" },
     { label: "Eligible matches", value: eligible.length, meta: "All known gates passed", tone: "green" },
     { label: "Need verification", value: unclear.length, meta: "Manual review required", tone: "amber" },
     { label: "Applications", value: applications.length, meta: "Tracked opportunities", tone: "violet" },
+    { label: "Email drafts", value: awaitingApproval, meta: "Waiting for your review", tone: "blue" },
+    { label: "Interviews", value: interviews, meta: "Active interview stages", tone: "green" },
   ];
   return <div className="stack">
     <div className="welcome-strip"><div><div className="eyebrow light">YOUR JOB SEARCH, IN ONE PLACE</div><h2>Focus on roles where your engineering work matters.</h2><p>Discover, evaluate and track opportunities without losing the source context.</p></div><button className="btn btn-light" onClick={() => go("Discover Jobs")}>Discover jobs →</button></div>
@@ -145,7 +164,7 @@ function Overview({ jobs, eligible, unclear, applications, go }: { jobs: Job[]; 
       <div className="panel"><div className="panel-head"><div><h2>Top compatible roles</h2><p>Based on profile skills and eligibility rules</p></div><button className="text-btn" onClick={() => go("Shortlisted")}>View all →</button></div>
         {eligible.length ? <div className="compact-list">{eligible.slice(0, 5).map(({ job, match }) => <div className="compact-row" key={job.id}><div className="company-avatar">{job.company_name.slice(0, 1).toUpperCase()}</div><div className="compact-main"><b>{job.title}</b><span>{job.company_name} · {job.location}</span></div><strong className="score">{match.score}%</strong></div>)}</div> : <Empty title="No eligible matches yet" detail="Import job boards and run the evaluation engine." action={() => go("Discover Jobs")} />}
       </div>
-      <div className="panel"><div className="panel-head"><div><h2>Pipeline snapshot</h2><p>Application activity</p></div></div><div className="pipeline-stat"><div><span>Interviews</span><b>{interviewCount}</b></div><div><span>Follow-ups due</span><b>{followups}</b></div><div><span>Awaiting next step</span><b>{applications.filter((a) => ["Discovered", "Under Review", "Shortlisted", "Email Drafted", "Email Sent", "Applied"].includes(a.status)).length}</b></div></div><button className="btn btn-secondary full-btn" onClick={() => go("Applications")}>Open application tracker</button></div>
+      <div className="panel"><div className="panel-head"><div><h2>Pipeline snapshot</h2><p>Application activity</p></div></div><div className="pipeline-stat"><div><span>Interviews</span><b>{interviews}</b></div><div><span>Follow-ups due</span><b>{followups}</b></div><div><span>Emails awaiting approval</span><b>{awaitingApproval}</b></div></div><button className="btn btn-secondary full-btn" onClick={() => go("Applications")}>Open application tracker</button></div>
     </div>
     <div className="disclaimer">Match scores are rule-based screening signals, not guarantees. Listings with missing education, experience or remote eligibility stay marked as unclear.</div>
   </div>;
@@ -179,6 +198,124 @@ function ApplicationTable({ applications, onStatus }: { applications: Applicatio
   </tr>)}</tbody></table></div> : <Empty title="No applications tracked yet" detail="Use Track on any discovered job to begin recording your pipeline." />;
 }
 
+function ResearchPage({ records, onCreated }: { records: Research[]; onCreated: (data: Omit<Research, "id" | "created_at">) => Promise<void> }) {
+  const [company, setCompany] = useState("");
+  const [summary, setSummary] = useState("");
+  const [stack, setStack] = useState("");
+  const [relevance, setRelevance] = useState("");
+  const [sources, setSources] = useState("");
+  const [initiatives, setInitiatives] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(e: FormEvent) {
+    e.preventDefault(); setError(""); setBusy(true);
+    try {
+      const initiativesParsed = initiatives.trim() ? JSON.parse(initiatives) : [];
+      if (!Array.isArray(initiativesParsed)) throw new Error("Recent initiatives must be a JSON array.");
+      await onCreated({
+        company_name: company.trim(), product_summary: summary.trim(),
+        technology_stack: stack.split(",").map((x) => x.trim()).filter(Boolean),
+        recent_initiatives: initiativesParsed, role_relevance: relevance.trim(),
+        source_urls: sources.split(/\s*,\s*/).map((x) => x.trim()).filter(Boolean),
+      });
+      setCompany(""); setSummary(""); setStack(""); setRelevance(""); setSources(""); setInitiatives("");
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not save company research."); }
+    finally { setBusy(false); }
+  }
+  return <div className="stack">
+    <form className="panel research-form" onSubmit={submit}><div className="panel-head"><div><h2>Add source-backed company research</h2><p>Enter documented facts and links. The email generator is restricted to this saved context.</p></div></div>
+      {error && <div className="alert alert-error">{error}</div>}
+      <div className="form-grid">
+        <label>Company name<input value={company} onChange={(e) => setCompany(e.target.value)} required /></label>
+        <label>Technology stack<input value={stack} onChange={(e) => setStack(e.target.value)} placeholder="Go, PostgreSQL, Kubernetes" /></label>
+        <label className="span-two">What the company builds<textarea rows={3} value={summary} onChange={(e) => setSummary(e.target.value)} required /></label>
+        <label className="span-two">Relevance to the role<textarea rows={3} value={relevance} onChange={(e) => setRelevance(e.target.value)} placeholder="Role requirements and specific technical fit" /></label>
+        <label className="span-two">Recent initiatives (optional JSON array)<textarea rows={2} value={initiatives} onChange={(e) => setInitiatives(e.target.value)} placeholder='[{"summary":"Documented product update","url":"https://..."}]' /></label>
+        <label className="span-two">Source URLs (comma-separated)<textarea rows={2} value={sources} onChange={(e) => setSources(e.target.value)} required placeholder="https://company.com/about, https://company.com/careers" /></label>
+      </div>
+      <div className="form-footer"><span>Source URLs are required; avoid unverified assumptions about internal engineering problems.</span><button className="btn btn-primary" disabled={busy}>{busy ? "Saving…" : "Save research"}</button></div>
+    </form>
+    <div className="panel"><div className="panel-head"><div><h2>Saved company research</h2><p>{records.length} research records</p></div></div>
+      {records.length ? <div className="research-list">{records.map((r) => <article className="research-row" key={r.id}><div><b>{r.company_name}</b><p>{r.product_summary}</p><span className="cell-sub">Stack: {r.technology_stack.join(", ") || "Not listed"}</span><span className="cell-sub">{r.source_urls.map((url) => <a key={url} href={url} target="_blank" rel="noreferrer">{new URL(url).hostname} ↗　</a>)}</span></div></article>)}</div> : <Empty title="No company research saved" detail="Add documented company and role context before generating outreach." />}
+    </div>
+  </div>;
+}
+
+function ContactsPage({ contacts, onCreated, onVerify }: { contacts: Contact[]; onCreated: (data: Omit<Contact, "id" | "verified" | "created_at">) => Promise<void>; onVerify: (id: number, verified: boolean) => Promise<void> }) {
+  const [company, setCompany] = useState("");
+  const [name, setName] = useState("");
+  const [designation, setDesignation] = useState("");
+  const [email, setEmail] = useState("");
+  const [linkedin, setLinkedin] = useState("");
+  const [evidence, setEvidence] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(e: FormEvent) {
+    e.preventDefault(); setError(""); setBusy(true);
+    try {
+      await onCreated({
+        company_name: company.trim(), name: name.trim() || null,
+        designation: designation.trim() || null, public_email: email.trim() || null,
+        linkedin_url: linkedin.trim() || null, evidence_url: evidence.trim(),
+      });
+      setCompany(""); setName(""); setDesignation(""); setEmail(""); setLinkedin(""); setEvidence("");
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not save contact."); }
+    finally { setBusy(false); }
+  }
+  return <div className="stack">
+    <form className="panel" onSubmit={submit}><div className="panel-head"><div><h2>Add recruiter or hiring contact</h2><p>Evidence URL is required. New contacts stay unverified until you review the public source.</p></div></div>
+      {error && <div className="alert alert-error">{error}</div>}
+      <div className="form-grid">
+        <label>Company<input value={company} onChange={(e) => setCompany(e.target.value)} required /></label>
+        <label>Contact name<input value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <label>Designation<input value={designation} onChange={(e) => setDesignation(e.target.value)} /></label>
+        <label>Public professional email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+        <label>LinkedIn URL<input type="url" value={linkedin} onChange={(e) => setLinkedin(e.target.value)} /></label>
+        <label>Evidence URL<input type="url" value={evidence} onChange={(e) => setEvidence(e.target.value)} required /></label>
+      </div>
+      <div className="form-footer"><span>Never enter an inferred email address or generic support inbox.</span><button className="btn btn-primary" disabled={busy}>{busy ? "Saving…" : "Save contact"}</button></div>
+    </form>
+    <div className="panel"><div className="panel-head"><div><h2>Recruiter contacts</h2><p>{contacts.length} saved contacts · review evidence before verification</p></div></div>
+      {contacts.length ? <div className="contact-list">{contacts.map((c) => <div className="contact-row" key={c.id}><div className="company-avatar">{(c.name || c.company_name).slice(0, 1).toUpperCase()}</div><div className="contact-main"><b>{c.name || "Name not listed"}</b><span>{c.designation || "Designation not listed"} · {c.company_name}</span><span>{c.public_email || "No public email saved"}</span><a href={c.evidence_url} target="_blank" rel="noreferrer">View evidence ↗</a></div><div className="contact-actions"><Status value={c.verified ? "Verified" : "Unverified"} />{!c.verified && c.public_email && <button className="small-btn" onClick={() => void onVerify(c.id, true)}>Mark verified</button>}{c.verified && <button className="small-btn" onClick={() => void onVerify(c.id, false)}>Revoke</button>}</div></div>)}</div> : <Empty title="No recruiter contacts yet" detail="Save only publicly listed professional contact information with evidence." />}
+    </div>
+  </div>;
+}
+
+function DraftsPage({ jobs, contacts, drafts, onGenerate, onSave, onApprove }: { jobs: Job[]; contacts: Contact[]; drafts: EmailDraft[]; onGenerate: (jobId: number, contactId: number | null) => Promise<void>; onSave: (id: number, subject: string, body: string) => Promise<void>; onApprove: (id: number) => Promise<void> }) {
+  const [jobId, setJobId] = useState("");
+  const [contactId, setContactId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const selectedJob = jobs.find((j) => j.id === Number(jobId));
+  const companyContacts = contacts.filter((c) => selectedJob && c.company_name.toLowerCase() === selectedJob.company_name.toLowerCase());
+  async function generate(e: FormEvent) {
+    e.preventDefault(); if (!jobId) return;
+    setBusy(true);
+    try { await onGenerate(Number(jobId), contactId ? Number(contactId) : null); }
+    catch (e) { alert(e instanceof Error ? e.message : "Draft generation failed."); }
+    finally { setBusy(false); }
+  }
+  return <div className="stack">
+    <form className="panel ingest-panel" onSubmit={generate}><div><h2>Generate personalised email</h2><p>Requires source-backed company research and an OpenAI API key in the backend environment.</p></div>
+      <div className="ingest-fields"><select value={jobId} onChange={(e) => { setJobId(e.target.value); setContactId(""); }} required><option value="">Select job</option>{jobs.map((j) => <option value={j.id} key={j.id}>{j.company_name} — {j.title}</option>)}</select><select value={contactId} onChange={(e) => setContactId(e.target.value)}><option value="">No named contact</option>{companyContacts.map((c) => <option value={c.id} key={c.id}>{c.name || c.designation || "Contact"} {c.verified ? "· verified" : "· unverified"}</option>)}</select><button className="btn btn-primary" disabled={busy || !jobId}>{busy ? "Generating…" : "Generate draft"}</button></div>
+    </form>
+    <div className="panel"><div className="panel-head"><div><h2>Email drafts</h2><p>{drafts.length} saved drafts and approvals</p></div></div>
+      {drafts.length ? <div className="draft-list">{drafts.map((d) => <DraftCard key={d.id} draft={d} job={jobs.find((j) => j.id === d.job_id)} onSave={onSave} onApprove={onApprove} />)}</div> : <Empty title="No email drafts yet" detail="Save company research and generate a role-specific draft." />}
+    </div>
+  </div>;
+}
+
+function DraftCard({ draft, job, onSave, onApprove }: { draft: EmailDraft; job?: Job; onSave: (id: number, subject: string, body: string) => Promise<void>; onApprove: (id: number) => Promise<void> }) {
+  const [subject, setSubject] = useState(draft.subject);
+  const [body, setBody] = useState(draft.body);
+  const [busy, setBusy] = useState(false);
+  return <article className="draft-card"><div className="draft-header"><div><b>{job?.title || "Job"} · {job?.company_name || "Company"}</b><span>{draft.recipient || "No verified recipient email"} · {new Date(draft.created_at).toLocaleString()}</span></div><Status value={draft.status} /></div>
+    <label>Subject<input value={subject} disabled={draft.status !== "Draft"} onChange={(e) => setSubject(e.target.value)} /></label>
+    <label>Message<textarea rows={8} value={body} disabled={draft.status !== "Draft"} onChange={(e) => setBody(e.target.value)} /></label>
+    {draft.resume_attachment_required && <div className="draft-warning">Resume attachment required before sending. This application currently does not send email.</div>}
+    <div className="form-footer"><span>Approval does not send the message.</span>{draft.status === "Draft" && <div className="draft-buttons"><button type="button" className="btn btn-secondary" disabled={busy} onClick={async () => { setBusy(true); try { await onSave(draft.id, subject, body); } finally { setBusy(false); } }}>Save changes</button><button type="button" className="btn btn-primary" disabled={busy || !draft.recipient} onClick={async () => { setBusy(true); try { await onApprove(draft.id); } finally { setBusy(false); } }}>Approve draft</button></div>}</div>
+  </article>;
+}
+
 function ProfileSettings({ profile, onSave, busy }: { profile: Profile; onSave: (v: Partial<Profile>) => Promise<void>; busy: boolean }) {
   const [name, setName] = useState(profile.full_name);
   const [email, setEmail] = useState(profile.email);
@@ -187,30 +324,36 @@ function ProfileSettings({ profile, onSave, busy }: { profile: Profile; onSave: 
   const [skills, setSkills] = useState(profile.skills.join(", "));
   const [github, setGithub] = useState(profile.github_url);
   const [linkedin, setLinkedin] = useState(profile.linkedin_url);
+  const [education, setEducation] = useState(JSON.stringify(profile.education, null, 2));
+  const [projects, setProjects] = useState(JSON.stringify(profile.projects, null, 2));
+  const [preferences, setPreferences] = useState(JSON.stringify(profile.preferences, null, 2));
+  const [formError, setFormError] = useState("");
   const submit = (e: FormEvent) => {
-    e.preventDefault();
-    void onSave({ full_name: name, email, location, availability, skills: skills.split(",").map((s) => s.trim()).filter(Boolean), github_url: github, linkedin_url: linkedin });
+    e.preventDefault(); setFormError("");
+    try {
+      const parsedEducation = JSON.parse(education);
+      const parsedProjects = JSON.parse(projects);
+      const parsedPreferences = JSON.parse(preferences);
+      if (!Array.isArray(parsedEducation) || !Array.isArray(parsedProjects) || typeof parsedPreferences !== "object" || parsedPreferences === null) throw new Error("Education and projects must be arrays; preferences must be an object.");
+      void onSave({ full_name: name, email, location, availability, skills: skills.split(",").map((s) => s.trim()).filter(Boolean), github_url: github, linkedin_url: linkedin, education: parsedEducation, projects: parsedProjects, preferences: parsedPreferences });
+    } catch (e) { setFormError(e instanceof Error ? e.message : "Check the JSON fields."); }
   };
   return <form className="settings-grid" onSubmit={submit}>
     <div className="panel settings-main"><div className="panel-head"><div><h2>Candidate profile</h2><p>These details drive eligibility checks and personalised outreach.</p></div></div>
+      {formError && <div className="alert alert-error">{formError}</div>}
       <div className="form-grid">
         <label>Full name<input value={name} onChange={(e) => setName(e.target.value)} required /></label>
         <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
         <label>Current location<input value={location} onChange={(e) => setLocation(e.target.value)} required /></label>
         <label>Availability<input value={availability} onChange={(e) => setAvailability(e.target.value)} /></label>
-        <label className="span-two">Technical skills<textarea rows={4} value={skills} onChange={(e) => setSkills(e.target.value)} /><small>Separate skills with commas.</small></label>
+        <label className="span-two">Technical skills<textarea rows={3} value={skills} onChange={(e) => setSkills(e.target.value)} /><small>Separate skills with commas.</small></label>
         <label>GitHub profile<input type="url" value={github} onChange={(e) => setGithub(e.target.value)} /></label>
         <label>LinkedIn profile<input type="url" value={linkedin} onChange={(e) => setLinkedin(e.target.value)} /></label>
+        <label className="span-two">Education (JSON array)<textarea rows={5} value={education} onChange={(e) => setEducation(e.target.value)} /></label>
+        <label className="span-two">Projects (JSON array)<textarea rows={5} value={projects} onChange={(e) => setProjects(e.target.value)} /></label>
+        <label className="span-two">Job preferences (JSON object)<textarea rows={8} value={preferences} onChange={(e) => setPreferences(e.target.value)} /><small>Role filters, locations, salary minimums, bond limits and excluded companies.</small></label>
       </div>
-      <div className="form-footer"><span>Profile changes are saved to the backend database.</span><button className="btn btn-primary" disabled={busy}>{busy ? "Saving…" : "Save profile"}</button></div>
-    </div>
-    <div className="panel preference-panel"><h2>Matching preferences</h2><p>Initial preferences seeded from your specification.</p>
-      <div className="preference-item"><span>Role focus</span><b>SDE · Backend · Systems · Networking</b></div>
-      <div className="preference-item"><span>Locations</span><b>Pune, Mumbai, Bengaluru, Vijayawada, Hyderabad, Remote India</b></div>
-      <div className="preference-item"><span>Minimum compensation</span><b>Pune ₹15,000/month · Other cities ₹30,000/month</b></div>
-      <div className="preference-item"><span>Bond ceiling</span><b>1 year · Penalty below ₹1 lakh</b></div>
-      <div className="preference-item"><span>Applied-company exclusions</span><b>8 companies excluded</b></div>
-      <p className="settings-note">Preference editing will be added in the next settings iteration. The backend stores these rules on the candidate profile.</p>
+      <div className="form-footer"><span>Candidate data and matching rules are stored in the database.</span><button className="btn btn-primary" disabled={busy}>{busy ? "Saving…" : "Save profile & preferences"}</button></div>
     </div>
   </form>;
 }
