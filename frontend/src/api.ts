@@ -67,6 +67,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 export const api = {
+  accountMe: () => request<Account>("/account/me"),
+  acceptConsent: () => request<Account>("/account/consent", { method: "POST", body: JSON.stringify({ accept_terms: true, accept_privacy: true }) }),
   profile: () => request<Profile>("/profile"),
   updateProfile: (payload: Partial<Profile>) => request<Profile>("/profile", { method: "PUT", body: JSON.stringify(payload) }),
   jobs: (q = "") => request<Job[]>("/jobs?limit=200" + (q ? "&q=" + encodeURIComponent(q) : "")),
@@ -119,4 +121,12 @@ export const api = {
   },
   sendDraft: (id: number) =>
     request<{ draft_id: number; message_id: string; thread_id: string }>("/email-drafts/" + id + "/send", { method: "POST" }),
+};
+
+
+export type Account = {
+  uid: string; email: string; email_verified: boolean; plan: string; status: string;
+  terms_version: string | null; privacy_version: string | null;
+  terms_accepted: boolean; privacy_accepted: boolean;
+  required_terms_version: string; required_privacy_version: string;
 };
