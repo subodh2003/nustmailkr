@@ -8,6 +8,9 @@ from fastapi.responses import JSONResponse
 from app.api import router
 from app.auth import reset_current_user, set_current_user, verify_firebase_id_token
 from app.core.config import settings
+from app.db import SessionLocal
+from app.models import UserAccount
+from sqlalchemy import select
 from app.gmail_api import router as gmail_router
 import app.models  # noqa: F401
 
@@ -19,10 +22,12 @@ PUBLIC_PATHS = {"/health", "/api/integrations/gmail/callback"}
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     if settings.app_env == "production":
-        if not settings.firebase_project_id:
-            raise RuntimeError("FIREBASE_PROJECT_ID must be configured in production.")
+        if not settings.firebase_project_id or not settings.firebase_service_account_json:
+            raise RuntimeError("Firebase project ID and service-account JSON are required in production.")
         if not settings.app_access_token:
             raise RuntimeError("APP_ACCESS_TOKEN must be configured for scheduled maintenance jobs.")
+        if settings.terms_version == "draft" or settings.privacy_version == "draft":
+            raise RuntimeError("Final Terms and Privacy Policy versions are required before public launch.")
     yield
 
 
@@ -61,6 +66,21 @@ async def require_account_auth(request: Request, call_next):
             detail = getattr(exc, "detail", "Authentication failed.")
             return JSONResponse({"detail": detail}, status_code=status_code)
         tokens = set_current_user(decoded["uid"], decoded.get("email", ""))
+        if path not in {"/api/account/me", "/api/account/consent"}:
+            with SessionLocal() as db:
+                account = db.get(UserAccount, decoded["uid"])
+                if account is None:
+                    reset_current_user(tokens)
+                    return JSONResponse({"detail": "Complete account setup before continuing."}, status_code=403)
+                if account.status != "active":
+                    reset_current_user(tokens)
+                    return JSONResponse({"detail": "This account is not active."}, status_code=403)
+                if settings.terms_version != "draft" and account.terms_version != settings.terms_version:
+                    reset_current_user(tokens)
+                    return JSONResponse({"detail": "Accept the updated Terms of Service to continue."}, status_code=428)
+                if settings.privacy_version != "draft" and account.privacy_version != settings.privacy_version:
+                    reset_current_user(tokens)
+                    return JSONResponse({"detail": "Accept the updated Privacy Policy to continue."}, status_code=428)
 
     try:
         return await call_next(request)
