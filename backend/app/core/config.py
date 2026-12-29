@@ -12,6 +12,10 @@ class Settings(BaseSettings):
     app_access_token: str | None = None
     firebase_project_id: str | None = None
     firebase_service_account_json: str | None = None
+    terms_version: str = "draft"
+    privacy_version: str = "draft"
+    free_ai_daily_limit: int = 0
+    global_ai_daily_limit: int = 0
     app_secret_key: str | None = None
     token_encryption_key: str | None = None
     openai_api_key: str | None = None
