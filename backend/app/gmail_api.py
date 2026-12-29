@@ -251,6 +251,24 @@ async def upload_resume(
 @router.post("/email-drafts/{draft_id}/send")
 async def send_approved_email(draft_id: int, db: Session = Depends(get_db)):
     owner_id = current_user_id()
+    draft = db.scalar(select(EmailDraft).where(EmailDraft.id == draft_id, EmailDraft.owner_id == owner_id))
+    if draft is None:
+        raise HTTPException(status_code=404, detail="Email draft not found.")
+    if draft.status != "Approved":
+        raise HTTPException(status_code=409, detail="Only an explicitly approved draft can be sent.")
+    if not draft.recipient or not draft.resume_data or not draft.resume_filename:
+        raise HTTPException(status_code=409, detail="A verified recipient and PDF resume are required.")
+    contact = db.scalar(select(RecruiterContact).where(
+        RecruiterContact.id == draft.contact_id, RecruiterContact.owner_id == owner_id
+    )) if draft.contact_id else None
+    if contact is None or not contact.verified or contact.public_email != draft.recipient:
+        raise HTTPException(status_code=409, detail="Recipient verification is missing or has changed.")
+
+    gmail_account = _connected_account(db, owner_id)
+    access_token = await _access_token(db, gmail_account)
+
+    # Lock the account row while reserving a quota slot so concurrent sends
+    # from the same account cannot exceed the configured daily cap.
     account_record = db.scalar(
         select(UserAccount).where(UserAccount.uid == owner_id).with_for_update()
     )
@@ -277,22 +295,13 @@ async def send_approved_email(draft_id: int, db: Session = Depends(get_db)):
             status_code=429,
             detail=f"Your free email limit ({limit} per day) has been reached. It resets at midnight UTC.",
         )
+    draft = db.scalar(
+        select(EmailDraft).where(EmailDraft.id == draft_id, EmailDraft.owner_id == owner_id)
+        .execution_options(populate_existing=True)
+    )
+    if draft is None or draft.status != "Approved":
+        raise HTTPException(status_code=409, detail="The draft is no longer approved for sending.")
 
-    draft = db.scalar(select(EmailDraft).where(EmailDraft.id == draft_id, EmailDraft.owner_id == owner_id))
-    if draft is None:
-        raise HTTPException(status_code=404, detail="Email draft not found.")
-    if draft.status != "Approved":
-        raise HTTPException(status_code=409, detail="Only an explicitly approved draft can be sent.")
-    if not draft.recipient or not draft.resume_data or not draft.resume_filename:
-        raise HTTPException(status_code=409, detail="A verified recipient and PDF resume are required.")
-    contact = db.scalar(select(RecruiterContact).where(
-        RecruiterContact.id == draft.contact_id, RecruiterContact.owner_id == owner_id
-    )) if draft.contact_id else None
-    if contact is None or not contact.verified or contact.public_email != draft.recipient:
-        raise HTTPException(status_code=409, detail="Recipient verification is missing or has changed.")
-
-    gmail_account = _connected_account(db, owner_id)
-    access_token = await _access_token(db, gmail_account)
     message = EmailMessage()
     message["To"] = draft.recipient
     message["From"] = gmail_account.account_email
