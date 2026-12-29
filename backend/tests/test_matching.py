@@ -35,8 +35,8 @@ def job(**overrides):
         "required_skills": ["Python", "FastAPI", "PostgreSQL"],
         "salary_min_monthly_inr": 25000,
         "stipend_monthly_inr": None,
-        "bond_months": None,
-        "bond_penalty_inr": None,
+        "bond_months": 0,
+        "bond_penalty_inr": 0,
         "active": True,
     }
     data.update(overrides)

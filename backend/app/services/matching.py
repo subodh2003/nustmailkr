@@ -79,7 +79,7 @@ def _eligible_education(profile: CandidateProfile, job: JobListing, required: st
     }
     fields = [key for key in aliases if key in normalized]
     if not fields:
-        return 0, True, "The education requirement could not be interpreted from the available listing."
+        return 0, True, "Education eligibility is unclear because the requirement could not be interpreted from the available listing."
     degree_levels = [key for key in ("master", "bachelor") if key in fields]
     field_requirements = [key for key in fields if key not in {"master", "bachelor"}]
     level_matches = not degree_levels or any(
