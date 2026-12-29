@@ -50,9 +50,15 @@ Backend environment:
 
 Do not paste secrets in chat or commit them. Set them in provider dashboards. Production startup refuses to start while legal version variables are still draft or Firebase service credentials are missing. Account registration remains disabled in the frontend until non-draft policy versions are configured.
 
-## Legal documents
+## Legal documents and India launch gate
 
-The documents under docs/legal/ and frontend/public/legal/ are working drafts, not legal advice or effective policies. They contain owner/contact placeholders. Before public launch, the owner must supply legal/business identity, contact email and address where required, confirm actual subprocessors/data locations/retention, and arrange legal review. Only then should final documents be published and non-draft version identifiers configured on both frontend and backend.
+The documents under docs/legal/ and frontend/public/legal/ are working drafts, not legal advice or effective policies. Public-facing drafts use the NustMail service identity and do not publish the individual operator's personal name or residential address. The proposed support/privacy mailbox is nustmail.support@gmail.com; it must be created, secured and monitored before launch.
+
+Do not treat a brand name and email address as a substitute for any mandatory disclosure. Before public launch, obtain Indian-law review of whether the actual service falls within the Consumer Protection (E-Commerce) Rules, 2020 (including the 2026 amendment effective 1 January 2027), the IT Act / SPDI Rules during the DPDP transition, or the IT Intermediary Rules. If a rule applies and requires a legal name, principal geographic address, named grievance officer or other particulars, meet it through a lawful operating arrangement before launch. Never invent an address, officer or entity. Do not expose the operator's home address as a workaround.
+
+DPDP commencement is phased by the 13 November 2025 notifications. The main provisions in sections 3–17 and Rules 3, 5–16, 22 and 23 are scheduled for the 18-month stage (around 13 May 2027); the one-year stage is limited to the provisions specified in the commencement notifications. Re-check the Gazette for any later amendment before launch. Until then, assess any applicable existing IT Act / SPDI and intermediary obligations separately.
+
+Also confirm actual providers, data locations, data retention/deletion, security controls, grievance handling, public mailbox readiness and policy wording. Only after legal review and factual sign-off should final documents be published and matching non-draft version identifiers configured on frontend and backend. Registration and production launch must remain disabled while these checks are incomplete.
 
 ## Data migration and legacy records
 
