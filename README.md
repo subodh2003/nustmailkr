@@ -1,94 +1,93 @@
-# Job Search & Outreach Platform
+# NustMail
 
-A single-user workspace for discovering fresher software-development roles, checking fit against a candidate profile, researching product companies, preparing evidence-based outreach and tracking applications.
+NustMail is a free-first, multi-user job-search workspace. Each user has a private account for their profile, saved job boards, applications, recruiter research, email drafts, Gmail connection and history. Public job listings are shared catalogue data; personal data is account-scoped.
 
-## Current features
+## Product rules
 
-- FastAPI, SQLAlchemy, PostgreSQL/SQLite and Alembic.
-- Candidate profile and editable job preferences.
-- Public Greenhouse, Lever and Ashby board ingestion with deduplication and re-verification.
-- Deterministic role, experience, education, location, India-remote, salary and bond screening; unknown eligibility stays unclear.
-- Evidence-linked company research and recruiter contacts. Contacts must be manually verified before their email can be approved.
-- OpenAI-generated, editable outreach drafts using saved candidate/project and company context.
-- Gmail OAuth, encrypted token storage, PDF resume attachment (5 MB maximum), explicit approval before send, and sent-thread reply sync.
-- Application status history and follow-up records.
-- React/TypeScript dashboard with a private workspace access-key screen.
+- Launch is Free-only. Premium and payments are future scope and are not enabled.
+- There are no mandatory paid API keys for users.
+- No central OpenAI key is configured. Drafts currently use deterministic templates; shared cloud AI is disabled until a provider's free terms, quotas and hard-stop behavior are verified.
+- No paid fallback, surprise billing, silent upgrade or automatic paid service is allowed.
+- Usage limits must be visible and enforced by stopping the affected feature at the configured cap. If a provider quota is exhausted, the feature pauses; template-based drafting remains available.
+- Each user connects their own Gmail account. Sending requires an approved draft, verified recipient and uploaded PDF.
+- Never launch production while the Privacy Policy and Terms of Service remain marked DRAFT.
 
-## Free deployment
+## Architecture
 
-GitHub stores the source and runs CI. GitHub Pages only serves static files; it cannot run the FastAPI API or database. The included `render.yaml` configures a free Render static frontend and free Render API, with Neon Free PostgreSQL for persistent data.
+- Frontend: React, TypeScript and Firebase Authentication (email/password, verification and reset).
+- Backend: FastAPI, SQLAlchemy, PostgreSQL/SQLite and Alembic.
+- Auth: Firebase ID tokens verified by Firebase Admin. API routes require a verified email and active account.
+- Data: owner_id scopes profiles, saved boards, company research, contacts, drafts, applications, Gmail accounts and related histories. Public job listings are shared.
+- Gmail: user-specific OAuth state, encrypted tokens and user-scoped sent/reply history.
+- Daily discovery: GitHub Actions calls protected maintenance endpoints using a separate server-side secret. It is never sent to browser clients.
+- Hosting target: Render Free frontend/API + Neon Free PostgreSQL. This is a demo/low-traffic target with sleep, quota, availability and retention limitations—not a production uptime guarantee.
 
-Free tiers have limits: Render grants 750 free instance-hours per workspace each calendar month; its free API sleeps after 15 minutes without inbound traffic and can take about a minute to wake. Render's free Postgres expires after 30 days, so do **not** use it for this app's database. Neon Free currently includes 1 GB Postgres storage, 100 CU-hours and 5 GB public network transfer per project/month; Neon computes scale to zero after five idle minutes. Provider limits can change; check current dashboards before deployment.
+## Authentication setup
 
-### Deploy steps
+Create a Firebase project on the no-cost Spark plan. In Firebase Authentication, enable Email/Password sign-in and email verification. Configure the authorised domains for the final frontend URL.
 
-1. Push this repository to GitHub and connect it to Render using **New → Blueprint**. Select this repository and deploy the services in `render.yaml`.
-2. Create a Neon Free project. Set its **direct (unpooled) PostgreSQL connection string** as `DATABASE_URL` on the Render API service; use the connection string with SSL enabled (`sslmode=require`). The API uses SQLAlchemy's own connection pool, and Alembic migrations run at service startup. The app normalizes `postgres://` and `postgresql://` URLs to the psycopg 3 SQLAlchemy driver.
-3. Set `APP_ACCESS_TOKEN` to a long random secret. Generate one locally with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. This is the key entered on the frontend unlock screen; never commit it.
-4. Set `TOKEN_ENCRYPTION_KEY` to a Fernet key generated with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
-5. Add `OPENAI_API_KEY` for AI email draft generation.
-6. For Gmail, create a Google OAuth Web application, enable the Gmail API, and add this authorised redirect URI: `https://nustmailkr-api.onrender.com/api/integrations/gmail/callback`. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on the API service. Keep `GOOGLE_REDIRECT_URI`, `FRONTEND_URL` and `CORS_ORIGINS` aligned with the actual Render service URLs if Render assigns different hostnames.
-7. Open the frontend URL, enter `APP_ACCESS_TOKEN`, save source-backed company research, verify recruiter contact details, review the generated email, attach a PDF resume, approve, then explicitly send.
-8. In GitHub **Settings → Secrets and variables → Actions**, add repository variable `API_BASE_URL` with the API root, for example `https://nustmailkr-api.onrender.com/api`, and repository secret `WORKSPACE_ACCESS_TOKEN` with the exact same value as `APP_ACCESS_TOKEN`. Do not put the access token in a variable or commit it. After this pull request is merged into the repository's default branch, `.github/workflows/daily-discovery.yml` runs every day at 09:00 India time; you can also start it from **Actions → Daily job-board refresh → Run workflow**.
+Frontend build-time variables (public Firebase web app configuration):
+- VITE_FIREBASE_API_KEY
+- VITE_FIREBASE_AUTH_DOMAIN
+- VITE_FIREBASE_PROJECT_ID
+- VITE_FIREBASE_APP_ID
+- VITE_TERMS_VERSION
+- VITE_PRIVACY_VERSION
 
-The access key is held in browser `sessionStorage` for the active tab only. Rotate it by changing `APP_ACCESS_TOKEN` on Render and re-entering the key in the browser. Never expose the API without the access key.
+Backend environment:
+- FIREBASE_PROJECT_ID
+- FIREBASE_SERVICE_ACCOUNT_JSON (private service-account JSON; never commit or expose it)
+- TERMS_VERSION and PRIVACY_VERSION (must match frontend values and final published documents)
+- APP_ACCESS_TOKEN (server-side scheduler secret only)
+- DATABASE_URL
+- APP_SECRET_KEY and TOKEN_ENCRYPTION_KEY for Gmail OAuth state and token encryption
+- GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI
 
-### Free-tier behaviour
+Do not paste secrets in chat or commit them. Set them in provider dashboards. Production startup refuses to start while legal version variables are still draft or Firebase service credentials are missing. Account registration remains disabled in the frontend until non-draft policy versions are configured.
 
-- The frontend is a static site on a provider CDN.
-- The API runs on Render Free and sleeps after 15 minutes idle; the first request after sleep can take around one minute.
-- Neon Free is used instead of Render Postgres because Render's free Postgres expires after 30 days.
-- Resume PDFs and Gmail tokens are stored in Postgres; Gmail tokens are Fernet-encrypted.
-- GitHub Actions refreshes registered job boards once daily at 09:00 India time and re-evaluates active jobs using the saved board registry. This avoids a paid worker, Redis instance or persistent disk. Scheduled workflows run from the repository's default branch after this PR is merged.
+## Legal documents
+
+The documents under docs/legal/ and frontend/public/legal/ are working drafts, not legal advice or effective policies. They contain owner/contact placeholders. Before public launch, the owner must supply legal/business identity, contact email and address where required, confirm actual subprocessors/data locations/retention, and arrange legal review. Only then should final documents be published and non-draft version identifiers configured on both frontend and backend.
+
+## Data migration and legacy records
+
+Migration 0005_saas_accounts adds tenant ownership and account-consent fields. Existing personal records are tagged legacy (the previous profile remains under the unregistered local owner) and are not assigned to newly registered accounts. They should be exported or intentionally migrated by the owner after verifying identity; never expose old personal data to a new user.
+
+## Free-only behavior
+
+- No owner-paid OpenAI dependency exists in this code path.
+- Email drafts are generated locally from the user's saved profile and company research using a template.
+- Gmail sends use the user's own connected Gmail account; Google applies its account/project quotas.
+- Cloud AI remains unavailable until a free provider is selected and per-account plus global usage counters are implemented. Configured AI limits default to zero (disabled).
+- Do not configure a paid plan or billing profile without explicit owner approval.
 
 ## Local development
 
-1. Copy `.env.example` to `.env`.
-2. Start PostgreSQL with `docker compose up -d db`, or set `DATABASE_URL=sqlite:///./jobs.db`.
-3. Install backend dependencies and run migrations:
+1. Copy .env.example to .env.
+2. Start PostgreSQL with docker compose up -d db, or use DATABASE_URL=sqlite:///./jobs.db.
+3. Install and migrate backend:
 
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -e ".[dev]"
-export PYTHONPATH=backend
-alembic upgrade head
-uvicorn app.main:app --app-dir backend --reload
-```
+    python -m venv .venv
+    source .venv/bin/activate
+    pip install -e ".[dev]"
+    export PYTHONPATH=backend
+    alembic upgrade head
+    uvicorn app.main:app --app-dir backend --reload
 
-4. In another terminal:
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-Set `VITE_API_BASE_URL` if the API is not at `http://localhost:8000/api`. Local development does not require the production access-key middleware.
+4. Configure Firebase web variables in frontend/.env.local (copy frontend/.env.example).
+5. Run the frontend with npm install and npm run dev.
 
 ## Job-board discovery
 
-Enter a board slug from an employer's careers page, then select **Save board** to register it for the daily GitHub Actions refresh. **Import now** fetches immediately and also registers that board. Boards can be paused from the dashboard:
+The app imports public listings from Greenhouse, Lever and Ashby. Saved boards belong to the account that registered them; job listings themselves are shared catalogue records. Daily refresh is scheduled at 09:00 India time after the workflow is enabled on the repository's default branch. Only public job-board data is fetched; unknown eligibility remains unclear until a person reviews the original listing.
 
-- `POST /api/sources/greenhouse/{board_slug}/ingest`
-- `POST /api/sources/lever/{site_slug}/ingest`
-- `POST /api/sources/ashby/{board_name}/ingest`
-- `GET /api/sources` and `POST /api/sources` manage saved boards.
-- `POST /api/sources/refresh` refreshes every enabled board and reports individual failures without stopping the other imports.
+## Gmail
 
-The app uses public board endpoints, does not fabricate job records and marks previously imported listings inactive when a board refresh no longer returns them. Public board data often omits salary, degree or experience requirements; those listings remain unclear until a human reviews the original description.
+Gmail OAuth asks for gmail.send, gmail.readonly, openid and email. Tokens are Fernet-encrypted and attached to an account owner. Sending is explicit and manual. For Google OAuth External + Testing apps, Gmail scope refresh tokens can expire after seven days; production use requires Google's applicable verification. A request timeout can leave a draft in Sending to avoid accidental duplicate messages—check Gmail before recovery.
 
-## Gmail safety
+## Checks
 
-For a Google OAuth consent screen configured as External + Testing, refresh tokens for Gmail scopes expire after seven days. Add the Google account you use to the test-user list; expect to reconnect weekly while testing. For persistent use beyond testing, publish the OAuth app and complete whatever verification Google requires for the requested Gmail scopes. See [Google's refresh-token rules](https://developers.google.com/identity/protocols/oauth2#expiration) and [Gmail scope requirements](https://developers.google.com/workspace/gmail/api/auth/scopes).
-
-Gmail requests `gmail.send`, `gmail.readonly`, `openid` and `email`. OAuth state is signed, short-lived and single-use. Access and refresh tokens are encrypted at rest. Sending requires an explicitly approved draft, a contact whose public email has been manually verified, and a PDF resume uploaded to the draft. A network timeout leaves the draft in `Sending` so it cannot be resent accidentally; check Gmail before taking recovery action.
-
-## Tests
-
-```bash
-ruff check backend
-alembic upgrade head
-pytest
-cd frontend && npm install && npm run build
-```
+    ruff check backend
+    alembic upgrade head
+    pytest
+    cd frontend && npm install && npm audit --audit-level=high && npm run build
