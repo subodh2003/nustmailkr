@@ -21,7 +21,8 @@ DEFAULT_PROFILE = {
 def ensure_default_profile(db: Session, owner_id: str = "local", email: str = "") -> CandidateProfile:
     profile = db.scalar(select(CandidateProfile).where(CandidateProfile.owner_id == owner_id))
     if profile is None:
-        profile = CandidateProfile(owner_id=owner_id, email=email, **DEFAULT_PROFILE)
+        values = {**DEFAULT_PROFILE, "owner_id": owner_id, "email": email or DEFAULT_PROFILE["email"]}
+        profile = CandidateProfile(**values)
         db.add(profile)
         db.commit()
         db.refresh(profile)
