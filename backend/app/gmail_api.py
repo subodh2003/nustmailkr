@@ -238,6 +238,9 @@ async def upload_resume(
     if len(content) > MAX_RESUME_BYTES:
         raise HTTPException(status_code=413, detail="Resume PDF must be 5 MB or smaller.")
     owner_id = current_user_id()
+    account = db.scalar(select(UserAccount).where(UserAccount.uid == owner_id).with_for_update())
+    if account is None or account.status != "active":
+        raise HTTPException(status_code=403, detail="An active account is required.")
     storage_limit = max(0, settings.free_account_resume_storage_limit_bytes)
     storage_used = db.scalar(
         select(func.coalesce(func.sum(func.length(EmailDraft.resume_data)), 0)).where(
