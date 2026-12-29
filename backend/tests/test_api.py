@@ -9,6 +9,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.api import router
 from app.gmail_api import router as gmail_router
+import app.api as api_module
 from app.db import Base, get_db
 import app.models  # noqa: F401
 
@@ -127,3 +128,50 @@ def test_gmail_status_is_explicit_when_not_configured(client: TestClient):
     response = client.get("/api/integrations/gmail/status")
     assert response.status_code == 200
     assert response.json() == {"configured": False, "connected_accounts": []}
+
+
+def test_registered_source_refreshes_and_deduplicates(client: TestClient, monkeypatch):
+    async def fake_greenhouse(board: str):
+        assert board == "example-board"
+        return [{
+            "external_id": "gh-1",
+            "title": "Graduate Backend Engineer",
+            "company_name": board,
+            "location": "Pune, India",
+            "source_url": "https://jobs.example.test/graduate-backend",
+            "description": "Fresher Python backend role.",
+            "published_at": "2026-12-01T10:00:00Z",
+        }]
+
+    monkeypatch.setitem(api_module.SUPPORTED_FETCHERS, "greenhouse", fake_greenhouse)
+    created = client.post("/api/sources", json={
+        "kind": "greenhouse",
+        "board_key": "example-board",
+        "company_name": "Example Product",
+    })
+    assert created.status_code == 201
+    assert created.json()["enabled"] is True
+
+    first = client.post("/api/sources/refresh")
+    assert first.status_code == 200
+    assert first.json()["refreshed"] == 1
+    assert first.json()["results"][0]["inserted"] == 1
+
+    second = client.post("/api/sources/refresh")
+    assert second.status_code == 200
+    assert second.json()["results"][0]["inserted"] == 0
+    assert second.json()["results"][0]["duplicates"] == 1
+    assert len(client.get("/api/jobs").json()) == 1
+
+
+def test_disabled_source_is_not_refreshed(client: TestClient):
+    created = client.post("/api/sources", json={
+        "kind": "lever",
+        "board_key": "disabled-board",
+        "company_name": "Disabled Company",
+        "enabled": False,
+    })
+    assert created.status_code == 201
+    response = client.post("/api/sources/refresh")
+    assert response.status_code == 200
+    assert response.json() == {"refreshed": 0, "failed": 0, "results": []}
