@@ -64,7 +64,7 @@ async def require_account_auth(request: Request, call_next):
             status_code = getattr(exc, "status_code", 401)
             detail = getattr(exc, "detail", "Authentication failed.")
             return JSONResponse({"detail": detail}, status_code=status_code)
-        tokens = set_current_user(decoded["uid"], decoded.get("email", ""))
+        tokens = set_current_user(decoded["uid"], decoded.get("email", ""), decoded.get("auth_time"))
         if path not in {"/api/account/me", "/api/account/consent"}:
             with SessionLocal() as db:
                 account = db.get(UserAccount, decoded["uid"])
