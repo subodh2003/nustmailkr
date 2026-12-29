@@ -342,3 +342,19 @@ def test_free_active_application_limit_is_enforced_and_released_on_close(client:
     assert closed.status_code == 200
     allowed = client.post("/api/applications", headers=headers, json={"job_id": second_job.json()["id"]})
     assert allowed.status_code == 201
+
+def test_email_draft_uses_zero_cost_template_generation(client: TestClient):
+    job = client.post("/api/jobs", json=job_payload())
+    assert job.status_code == 201
+    research = client.post("/api/companies/research", json={
+        "company_name": "Example Product",
+        "product_summary": "Builds developer infrastructure products.",
+        "role_relevance": "The backend team builds APIs and distributed services.",
+        "source_urls": ["https://example.test/company"],
+    })
+    assert research.status_code == 201
+    draft = client.post(f"/api/jobs/{job.json()[\"id\"]}/email-drafts", json={})
+    assert draft.status_code == 201
+    assert draft.json()["status"] == "Draft"
+    assert "Backend Developer" in draft.json()["subject"]
+    assert "developer infrastructure products" in draft.json()["body"]
