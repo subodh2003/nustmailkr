@@ -21,17 +21,17 @@ _CACHE: dict[str, tuple[float, Any]] = {}
 DEFAULT_DISCOVERY_ROLES = ("software engineer", "backend developer", "python developer")
 
 _COUNTRY_MAP = {
-    "india": ("IN", "india", "India"),
+    "india": ("IN", "apac", "India"),
     "united states": ("US", "usa", "United States"),
     "usa": ("US", "usa", "United States"),
     "us": ("US", "usa", "United States"),
-    "united kingdom": ("GB", "united-kingdom", "United Kingdom"),
-    "uk": ("GB", "united-kingdom", "United Kingdom"),
+    "united kingdom": ("GB", "europe", "United Kingdom"),
+    "uk": ("GB", "europe", "United Kingdom"),
     "canada": ("CA", "canada", "Canada"),
-    "australia": ("AU", "australia", "Australia"),
-    "germany": ("DE", "germany", "Germany"),
-    "france": ("FR", "france", "France"),
-    "singapore": ("SG", "singapore", "Singapore"),
+    "australia": ("AU", "apac", "Australia"),
+    "germany": ("DE", "europe", "Germany"),
+    "france": ("FR", "europe", "France"),
+    "singapore": ("SG", "apac", "Singapore"),
 }
 _INDIA_CITIES = (
     "pune", "mumbai", "bengaluru", "bangalore", "vijayawada", "hyderabad",
@@ -153,6 +153,43 @@ def _money_monthly(item: dict[str, Any]) -> tuple[int | None, bool]:
     return max(0, round(amount)), True
 
 
+def _jobicy_remote_countries(job_geo: str, candidate_country: str | None) -> list[str]:
+    if not candidate_country:
+        return []
+    normalized = _clean(job_geo).lower()
+    compact = re.sub(r"[^a-z]+", " ", normalized).strip()
+    if any(term in compact for term in ("anywhere", "worldwide", "global", "any country")):
+        return ["anywhere"]
+
+    aliases = {
+        "india": ("india",),
+        "united states": ("united states", "usa", "u s"),
+        "united kingdom": ("united kingdom", "uk", "great britain"),
+        "canada": ("canada",),
+        "australia": ("australia",),
+        "germany": ("germany",),
+        "france": ("france",),
+        "singapore": ("singapore",),
+    }
+    for country, terms in aliases.items():
+        if any(re.search(rf"\b{re.escape(term)}\b", compact) for term in terms):
+            return [country]
+
+    regions = {
+        "india": ("apac", "asia", "asia pacific", "asia pacific region"),
+        "australia": ("apac", "asia pacific", "asia pacific region"),
+        "singapore": ("apac", "asia pacific", "asia pacific region"),
+        "united kingdom": ("europe", "emea"),
+        "germany": ("europe", "emea"),
+        "france": ("europe", "emea"),
+        "united states": ("north america",),
+        "canada": ("north america",),
+    }
+    if any(term in compact for term in regions.get(candidate_country.lower(), ())):
+        return [candidate_country]
+    return [normalized] if normalized else []
+
+
 def _normalized_job(item: dict[str, Any], provider: str, candidate_country: str | None) -> dict[str, Any] | None:
     if provider == "jobicy":
         title = _clean(_pick(item, "jobTitle", "title"))
@@ -161,7 +198,7 @@ def _normalized_job(item: dict[str, Any], provider: str, candidate_country: str 
         location = _clean(_pick(item, "jobGeo", "location")) or "Remote location not disclosed"
         description = _clean(_pick(item, "jobDescription", "description", "jobExcerpt"))
         remote = True
-        remote_countries = [candidate_country] if candidate_country else []
+        remote_countries = _jobicy_remote_countries(location, candidate_country)
         employment = _clean(_pick(item, "jobType", "employment_type"))
         experience = _clean(_pick(item, "jobLevel", "experience_level", "level"))
         published = _pick(item, "pubDate", "published_at", "datePosted")

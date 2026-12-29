@@ -1,4 +1,6 @@
-from app.services.discovery import _items, _normalized_job
+from types import SimpleNamespace
+
+from app.services.discovery import _candidate_country, _items, _jobicy_remote_countries, _normalized_job
 
 
 def test_jobicy_public_listing_is_normalized_without_direct_apply_access():
@@ -22,7 +24,7 @@ def test_jobicy_public_listing_is_normalized_without_direct_apply_access():
     assert result is not None
     assert result["source_url"] == item["url"]
     assert result["remote"] is True
-    assert result["remote_countries"] == ["India"]
+    assert result["remote_countries"] == ["anywhere"]
     assert result["salary_min_monthly_inr"] == 10000
     assert result["compensation_disclosed"] is True
     assert result["experience_text"] == "Junior"
@@ -100,3 +102,15 @@ def test_yubhub_search_response_envelope_is_parsed():
     assert job["external_id"] == "job_test-123"
     assert job["source_url"] == "https://careers.example.test/jobs/123"
     assert job["experience_text"] == "entry-level"
+
+
+def test_india_uses_jobicy_apac_filter_and_candidate_geo_is_not_assumed():
+    profile = SimpleNamespace(
+        location="Pune, Maharashtra, India",
+        preferences={"preferred_locations": ["Pune"]},
+    )
+    assert _candidate_country(profile) == ("IN", "apac", "India")
+    assert _jobicy_remote_countries("APAC", "India") == ["India"]
+    assert _jobicy_remote_countries("Anywhere", "India") == ["anywhere"]
+    assert _jobicy_remote_countries("Australia", "India") == ["australia"]
+    assert _jobicy_remote_countries("Europe", "India") == ["europe"]
