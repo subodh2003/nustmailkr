@@ -10,11 +10,27 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+class UserAccount(Base):
+    __tablename__ = "user_accounts"
+
+    uid: Mapped[str] = mapped_column(String(128), primary_key=True)
+    email: Mapped[str] = mapped_column(String(320), index=True)
+    email_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    plan: Mapped[str] = mapped_column(String(24), default="free")
+    status: Mapped[str] = mapped_column(String(24), default="active")
+    terms_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    privacy_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    privacy_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
 class CandidateProfile(Base):
     __tablename__ = "candidate_profiles"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    owner_id: Mapped[str] = mapped_column(String(120), unique=True, default="local")
+    owner_id: Mapped[str] = mapped_column(String(128), unique=True, default="local")
     full_name: Mapped[str] = mapped_column(String(160), default="Subodh Wagh")
     email: Mapped[str] = mapped_column(String(320), default="subodhwagh1122@gmail.com")
     location: Mapped[str] = mapped_column(String(160), default="Pune, Maharashtra, India")
@@ -31,9 +47,10 @@ class CandidateProfile(Base):
 
 class JobSource(Base):
     __tablename__ = "job_sources"
-    __table_args__ = (UniqueConstraint("kind", "board_key", name="uq_source_kind_board"),)
+    __table_args__ = (UniqueConstraint("owner_id", "kind", "board_key", name="uq_source_owner_kind_board"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[str] = mapped_column(String(128), default="local", index=True)
     kind: Mapped[str] = mapped_column(String(40))
     board_key: Mapped[str] = mapped_column(String(180))
     company_name: Mapped[str] = mapped_column(String(240))
@@ -90,9 +107,11 @@ class JobMatch(Base):
 
 class Application(Base):
     __tablename__ = "applications"
+    __table_args__ = (UniqueConstraint("owner_id", "job_id", name="uq_application_owner_job"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    job_id: Mapped[int] = mapped_column(ForeignKey("job_listings.id", ondelete="RESTRICT"), unique=True)
+    owner_id: Mapped[str] = mapped_column(String(128), default="local", index=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("job_listings.id", ondelete="RESTRICT"))
     status: Mapped[str] = mapped_column(String(40), default="Discovered")
     notes: Mapped[str] = mapped_column(Text, default="")
     applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -127,6 +146,7 @@ class CompanyResearch(Base):
     __tablename__ = "company_research"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[str] = mapped_column(String(128), default="local", index=True)
     company_name: Mapped[str] = mapped_column(String(240), index=True)
     product_summary: Mapped[str] = mapped_column(Text)
     technology_stack: Mapped[list] = mapped_column(JSON, default=list)
@@ -140,6 +160,7 @@ class RecruiterContact(Base):
     __tablename__ = "recruiter_contacts"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[str] = mapped_column(String(128), default="local", index=True)
     company_name: Mapped[str] = mapped_column(String(240), index=True)
     name: Mapped[str | None] = mapped_column(String(180), nullable=True)
     designation: Mapped[str | None] = mapped_column(String(180), nullable=True)
@@ -154,6 +175,7 @@ class EmailDraft(Base):
     __tablename__ = "email_drafts"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[str] = mapped_column(String(128), default="local", index=True)
     job_id: Mapped[int] = mapped_column(ForeignKey("job_listings.id", ondelete="CASCADE"))
     contact_id: Mapped[int | None] = mapped_column(ForeignKey("recruiter_contacts.id", ondelete="SET NULL"), nullable=True)
     recipient: Mapped[str | None] = mapped_column(String(320), nullable=True)
@@ -184,9 +206,10 @@ class EmailHistory(Base):
 
 class IntegrationAccount(Base):
     __tablename__ = "integration_accounts"
-    __table_args__ = (UniqueConstraint("provider", "account_email", name="uq_integration_provider_account"),)
+    __table_args__ = (UniqueConstraint("owner_id", "provider", "account_email", name="uq_integration_owner_provider_account"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[str] = mapped_column(String(128), default="local", index=True)
     provider: Mapped[str] = mapped_column(String(40))
     account_email: Mapped[str] = mapped_column(String(320))
     encrypted_access_token: Mapped[str] = mapped_column(Text)
@@ -200,4 +223,5 @@ class OAuthState(Base):
     __tablename__ = "oauth_states"
 
     state_nonce: Mapped[str] = mapped_column(String(96), primary_key=True)
+    owner_id: Mapped[str] = mapped_column(String(128), default="local", index=True)
     expires_at_epoch: Mapped[float] = mapped_column(Float)
