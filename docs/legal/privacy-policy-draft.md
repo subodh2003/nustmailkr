@@ -4,7 +4,7 @@
 
 - Data fiduciary / operator: [LEGAL NAME OR REGISTERED BUSINESS NAME]
 - Address: [BUSINESS ADDRESS]
-- Privacy contact: [PRIVACY / SUPPORT EMAIL]
+- Privacy contact (proposed; verify mailbox before launch): nustmail.support@gmail.com
 - Effective date: [DATE]
 - Version: [VERSION]
 
@@ -57,7 +57,7 @@ Planned safeguards include verified authentication, account-level authorization,
 
 ## 10. User rights and contact
 
-Provide a usable process for access, correction, export, grievance handling and deletion. Contact: [PRIVACY / SUPPORT EMAIL]. Grievance officer / contact details: [DETAILS IF REQUIRED]. Response timelines and applicable rights must be confirmed by legal review.
+Provide a usable process for access, correction, export, grievance handling and deletion. Proposed contact (create and verify this mailbox before launch): nustmail.support@gmail.com. Grievance officer / contact details: [DETAILS IF REQUIRED]. Response timelines and applicable rights must be confirmed by legal review.
 
 ## 11. Children
 
@@ -69,4 +69,4 @@ Material changes must be versioned, disclosed, and where required accepted again
 
 ## 13. Contact
 
-[LEGAL NAME / BUSINESS NAME], [BUSINESS ADDRESS], [PRIVACY EMAIL].
+[LEGAL NAME / BUSINESS NAME], [BUSINESS ADDRESS], nustmail.support@gmail.com (proposed; mailbox must be created and verified before launch).
