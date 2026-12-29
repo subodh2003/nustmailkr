@@ -8,25 +8,79 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.auth import current_user_id
+from app.auth import current_user_email, current_user_id
 from app.db import get_db
 from app.models import (
-    Application, ApplicationEvent, CandidateProfile, CompanyResearch, EmailDraft, FollowUp, JobListing,
+    Application, ApplicationEvent, CandidateProfile, CompanyResearch, EmailDraft, FollowUp, JobListing, UserAccount,
     JobMatch, JobSource, RecruiterContact,
 )
 from app.schemas import (
-    ApplicationCreate, ApplicationEventRead, ApplicationRead, ApplicationUpdate,
+    AccountConsent, AccountRead, ApplicationCreate, ApplicationEventRead, ApplicationRead, ApplicationUpdate,
     CompanyResearchCreate, CompanyResearchRead, ContactVerification, EmailDraftRead,
     EmailDraftRequest, EmailDraftUpdate, FollowUpCreate, FollowUpRead, IngestResult,
     JobCreate, JobRead, JobSourceCreate, JobSourceRead, JobSourceUpdate, MatchRead, ProfileRead, ProfileUpdate, RecruiterContactCreate,
     RecruiterContactRead,
 )
 from app.seed import ensure_default_profile
+from app.core.config import settings
 from app.services.email_generation import generate_personalized_email
 from app.services.matching import ALLOWED_STATUSES, evaluate_job
 from app.services.sources import fetch_ashby, fetch_greenhouse, fetch_lever, parse_datetime
 
 router = APIRouter(prefix="/api")
+
+
+@router.get("/account/me", response_model=AccountRead)
+def get_account(db: Session = Depends(get_db)):
+    uid = current_user_id()
+    email = current_user_email()
+    if not email:
+        raise HTTPException(status_code=403, detail="A verified email address is required.")
+    account = db.get(UserAccount, uid)
+    if account is None:
+        account = UserAccount(uid=uid, email=email, email_verified=True, plan="free", status="active")
+        db.add(account)
+        db.commit()
+        db.refresh(account)
+    elif account.email != email or not account.email_verified:
+        account.email = email
+        account.email_verified = True
+        db.commit()
+        db.refresh(account)
+    ensure_default_profile(db, uid, email)
+    return AccountRead(
+        uid=account.uid, email=account.email, email_verified=account.email_verified,
+        plan=account.plan, status=account.status,
+        terms_version=account.terms_version, privacy_version=account.privacy_version,
+        terms_accepted=account.terms_version == settings.terms_version and settings.terms_version != "draft",
+        privacy_accepted=account.privacy_version == settings.privacy_version and settings.privacy_version != "draft",
+        required_terms_version=settings.terms_version, required_privacy_version=settings.privacy_version,
+    )
+
+
+@router.post("/account/consent", response_model=AccountRead)
+def accept_account_consent(payload: AccountConsent, db: Session = Depends(get_db)):
+    if not payload.accept_terms or not payload.accept_privacy:
+        raise HTTPException(status_code=422, detail="Both Terms of Service and Privacy Policy must be accepted.")
+    if settings.terms_version == "draft" or settings.privacy_version == "draft":
+        raise HTTPException(status_code=503, detail="Legal documents are not ready for acceptance yet.")
+    account = db.get(UserAccount, current_user_id())
+    if account is None:
+        raise HTTPException(status_code=404, detail="Account setup must be completed first.")
+    now = datetime.now(timezone.utc)
+    account.terms_version = settings.terms_version
+    account.terms_accepted_at = now
+    account.privacy_version = settings.privacy_version
+    account.privacy_accepted_at = now
+    db.commit()
+    db.refresh(account)
+    return AccountRead(
+        uid=account.uid, email=account.email, email_verified=account.email_verified,
+        plan=account.plan, status=account.status,
+        terms_version=account.terms_version, privacy_version=account.privacy_version,
+        terms_accepted=True, privacy_accepted=True,
+        required_terms_version=settings.terms_version, required_privacy_version=settings.privacy_version,
+    )
 
 
 @router.get("/profile", response_model=ProfileRead)
