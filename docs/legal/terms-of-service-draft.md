@@ -14,11 +14,11 @@ NustMail provides job discovery from public career boards, candidate profile man
 
 ## 2. Eligibility and account security
 
-Users must provide accurate registration information, verify their email and protect their credentials. Accounts are personal and must not be shared, sold or used to impersonate another person. Users are responsible for activity under their account and should promptly report suspected compromise.
+Users must be at least 18 years old, provide accurate registration information, verify their email and protect their credentials. Accounts are personal and must not be shared, sold or used to impersonate another person. Users are responsible for activity under their account and should promptly report suspected compromise.
 
 ## 3. Free service and limits
 
-The initial release is free-only. Premium subscriptions and payment processing are not enabled. Usage limits may apply to prevent abuse and stay within third-party free quotas. Limits must be displayed before use and enforced by stopping the affected feature at the cap. NustMail must not silently switch to a paid provider, charge a user, or activate a paid plan without clear affirmative authorization.
+The initial release is free-only. Premium subscriptions and payment processing are not enabled. The starting Free plan limits are 50 active tracked applications per account, 5 manually approved Gmail sends per account per UTC day, 25 MiB total resume attachments per account, and 5 MiB per PDF. Closed/rejected applications remain in history but do not count as active. Cloud AI is disabled; template drafts are free. Usage limits may apply to prevent abuse and stay within third-party free quotas. Limits must be displayed before use and enforced by stopping the affected feature at the cap. NustMail must not silently switch to a paid provider, charge a user, or activate a paid plan without clear affirmative authorization.
 
 Free-tier hosting and third-party providers may impose storage, compute, request, email or availability limits. The operator does not promise uninterrupted availability or permanent retention on free infrastructure. The actual limits and any service degradation must be disclosed.
 
