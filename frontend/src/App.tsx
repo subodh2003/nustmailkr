@@ -575,6 +575,7 @@ function UsageSettings({ usage }: { usage: AccountUsage }) {
     <div className="usage-grid">
       <div><b>Active applications</b><strong>{usage.active_applications} / {usage.active_application_limit}</strong><small>{usage.active_applications_remaining} remaining · closed/rejected records stay in history but do not count.</small></div>
       <div><b>Email sends</b><strong>{usage.email_sends_limit > 0 ? `${usage.email_sends_today} / ${usage.email_sends_limit}` : "Disabled"}</strong><small>{usage.email_sends_limit > 0 ? `${usage.email_sends_remaining} remaining today` : "A daily free limit must be configured before sending is enabled."}</small></div>
+      <div><b>Resume storage</b><strong>{(usage.resume_storage_used_bytes / (1024 * 1024)).toFixed(1)} / {(usage.resume_storage_limit_bytes / (1024 * 1024)).toFixed(0)} MiB</strong><small>{(usage.resume_storage_remaining_bytes / (1024 * 1024)).toFixed(1)} MiB remaining across all draft attachments.</small></div>
       <div><b>AI generation</b><strong>Unavailable</strong><small>Cloud AI is off until a free provider and both account/global quotas are verified.</small></div>
     </div>
     <p className="usage-note">Template-based email drafts remain available at no API cost. If a configured limit is reached, that feature stops instead of switching to a paid service.</p>
