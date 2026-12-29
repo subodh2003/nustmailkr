@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.auth import current_user_id
 from app.db import get_db
 from app.models import (
-    Application, ApplicationEvent, CompanyResearch, EmailDraft, FollowUp, JobListing,
+    Application, ApplicationEvent, CandidateProfile, CompanyResearch, EmailDraft, FollowUp, JobListing,
     JobMatch, JobSource, RecruiterContact,
 )
 from app.schemas import (
