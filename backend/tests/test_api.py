@@ -400,3 +400,63 @@ def test_resume_storage_limit_is_account_scoped_and_allows_replacement(client: T
     usage = client.get("/api/account/usage", headers=headers).json()
     assert usage["resume_storage_used_bytes"] == 8
     assert usage["resume_storage_remaining_bytes"] == 2
+
+def test_saved_board_limit_is_visible_and_enforced_per_account(client: TestClient, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "free_saved_board_limit", 1)
+    first = {"x-test-user": "board-one", "x-test-email": "board-one@example.test"}
+    second = {"x-test-user": "board-two", "x-test-email": "board-two@example.test"}
+    payload = {"kind": "greenhouse", "board_key": "example-board", "company_name": "Example"}
+
+    assert client.post("/api/sources", headers=first, json=payload).status_code == 201
+    usage = client.get("/api/account/usage", headers=first).json()
+    assert usage["saved_job_boards"] == 1
+    assert usage["saved_job_board_limit"] == 1
+    assert usage["saved_job_boards_remaining"] == 0
+
+    blocked = client.post(
+        "/api/sources",
+        headers=first,
+        json={"kind": "lever", "board_key": "another-board", "company_name": "Another"},
+    )
+    assert blocked.status_code == 429
+    assert client.post("/api/sources", headers=second, json=payload).status_code == 201
+
+
+def test_email_drafts_and_resume_files_are_private_per_account(client: TestClient):
+    first = {"x-test-user": "draft-owner", "x-test-email": "draft-owner@example.test"}
+    second = {"x-test-user": "draft-other", "x-test-email": "draft-other@example.test"}
+    client.get("/api/account/me", headers=first)
+    client.get("/api/account/me", headers=second)
+    job = client.post("/api/jobs", json=job_payload())
+    assert job.status_code == 201
+    research = client.post("/api/companies/research", headers=first, json={
+        "company_name": "Example Product",
+        "product_summary": "Private research belonging to the first account.",
+        "source_urls": ["https://example.test/company"],
+    })
+    assert research.status_code == 201
+
+    draft = client.post(f"/api/jobs/{job.json()['id']}/email-drafts", headers=first, json={})
+    assert draft.status_code == 201
+    draft_id = draft.json()["id"]
+    assert client.get("/api/email-drafts", headers=second).json() == []
+    assert client.get("/api/account/export", headers=second).json()["email_drafts"] == []
+    assert client.put(
+        f"/api/email-drafts/{draft_id}", headers=second,
+        json={"subject": "Changed by another account", "body": "This must not be allowed."},
+    ).status_code == 404
+    assert client.post(f"/api/email-drafts/{draft_id}/approve", headers=second).status_code == 404
+    assert client.post(
+        f"/api/email-drafts/{draft_id}/resume",
+        headers=second,
+        files={"file": ("resume.pdf", b"%PDF-123", "application/pdf")},
+    ).status_code == 404
+
+    own_upload = client.post(
+        f"/api/email-drafts/{draft_id}/resume",
+        headers=first,
+        files={"file": ("resume.pdf", b"%PDF-123", "application/pdf")},
+    )
+    assert own_upload.status_code == 200
