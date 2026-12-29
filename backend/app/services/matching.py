@@ -16,8 +16,9 @@ DEFAULT_ROLE_TERMS = (
     "infrastructure engineer", "networking engineer",
 )
 FRESHER_TERMS = (
-    "fresher", "new grad", "graduate", "entry level", "entry-level",
-    "0-1 year", "0 to 1 year", "intern", "internship", "junior",
+    "fresher", "fresh graduate", "new grad", "new graduate",
+    "no experience", "zero experience", "0 years", "0 year",
+    "0-1 year", "0 to 1 year", "intern", "internship",
 )
 ALLOWED_STATUSES = {
     "Discovered", "Under Review", "Shortlisted", "Contact Found", "Email Drafted",

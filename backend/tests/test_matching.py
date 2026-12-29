@@ -127,3 +127,13 @@ def test_missing_structured_required_skills_is_unclear():
     assert result["status"] == "unclear"
     assert result["breakdown"]["technical_skill"] == 0
     assert any("Required skills are not available" in reason for reason in result["reasons"])
+
+
+def test_junior_or_entry_level_label_alone_is_unclear():
+    candidate = profile()
+    result = evaluate_job(candidate, job(
+        title="Junior Backend Developer",
+        description="Entry-level backend role.",
+        experience_text="Junior",
+    ))
+    assert result["status"] == "unclear"
