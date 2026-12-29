@@ -1,16 +1,23 @@
 import re
+from datetime import datetime, timezone
 from typing import Any
 
 from app.models import CandidateProfile, JobListing
 
 
 BLOCKED_TERMS = (
-    "forward deployed", "devops", "site reliability", "qa engineer", "quality assurance",
-    "customer support", "technical support", "sales", "business development",
+    "forward deployed", "devops", "site reliability", "qa engineer",
+    "quality assurance", "customer support", "technical support",
+    "sales", "business development",
+)
+DEFAULT_ROLE_TERMS = (
+    "software engineer", "software developer", "backend", "systems engineer",
+    "python developer", "c developer", "c c developer", "c++ developer",
+    "infrastructure engineer", "networking engineer",
 )
 FRESHER_TERMS = (
-    "fresher", "new grad", "graduate", "entry level", "entry-level", "0-1 year",
-    "0 to 1 year", "intern", "internship", "junior",
+    "fresher", "new grad", "graduate", "entry level", "entry-level",
+    "0-1 year", "0 to 1 year", "intern", "internship", "junior",
 )
 ALLOWED_STATUSES = {
     "Discovered", "Under Review", "Shortlisted", "Contact Found", "Email Drafted",
@@ -19,95 +26,152 @@ ALLOWED_STATUSES = {
 
 
 def _norm(value: str) -> str:
-    return re.sub(r"[^a-z0-9+#.]+", " ", value.lower()).strip()
+    return re.sub(r"[^a-z0-9+#.]+", " ", str(value).lower()).strip()
+
+
+def _list(value: Any) -> list[str]:
+    if not isinstance(value, (list, tuple, set)):
+        return []
+    return [str(item).strip() for item in value if str(item).strip()]
+
+
+def _education_text(education: Any) -> str:
+    if not isinstance(education, list):
+        return ""
+    values: list[str] = []
+    for item in education:
+        if isinstance(item, dict):
+            values.extend(str(value) for value in item.values() if value)
+        elif item:
+            values.append(str(item))
+    return _norm(" ".join(values))
+
+
+def _minimum_monthly(prefs: dict[str, Any], location: str) -> int:
+    configured = prefs.get("minimum_monthly_inr", {})
+    if not isinstance(configured, dict):
+        return max(0, int(configured or 0))
+    normalized_location = _norm(location)
+    for city, amount in configured.items():
+        if city not in {"default", "other"} and _norm(city) in normalized_location:
+            return max(0, int(amount or 0))
+    if "other" in configured:
+        return max(0, int(configured["other"] or 0))
+    return max(0, int(configured.get("default", 0) or 0))
+
+
+def _eligible_education(profile: CandidateProfile, job: JobListing, required: str) -> tuple[int, bool, str | None]:
+    normalized = _norm(required)
+    if not normalized:
+        return 0, True, "Education eligibility is not stated in the available listing."
+    if any(term in normalized for term in ("any discipline", "any degree", "no degree required")):
+        return 100, False, None
+
+    candidate = _education_text(getattr(profile, "education", []))
+    if not candidate:
+        return 0, True, "Candidate education is incomplete; degree eligibility needs verification."
+
+    aliases = {
+        "computer science": ("computer science", "computer applications", "software engineering"),
+        "information technology": ("information technology", "information systems"),
+        "master": ("master", "m.sc", "msc", "mca", "m.tech", "m.e"),
+        "bachelor": ("bachelor", "b.sc", "bsc", "b.e", "b.tech", "undergraduate"),
+    }
+    fields = [key for key in aliases if key in normalized]
+    if fields and not any(any(alias in candidate for alias in aliases[field]) for field in fields):
+        return 0, True, "The candidate's listed education does not clearly match the stated degree requirement."
+    return 100, False, None
 
 
 def evaluate_job(profile: CandidateProfile, job: JobListing) -> dict[str, Any]:
     title = _norm(job.title)
     description = _norm(f"{job.description} {job.experience_text or ''}")
     company = _norm(job.company_name)
-    prefs = profile.preferences or {}
-    excluded = {_norm(x) for x in prefs.get("excluded_companies", [])}
-    is_pune = "pune" in _norm(job.location)
-    min_monthly = int(prefs.get("minimum_monthly_inr", {}).get(
-        "Pune" if is_pune else "other", 15000 if is_pune else 30000
-    ))
-    profile_skills = {_norm(x) for x in (profile.skills or [])}
+    prefs = profile.preferences if isinstance(profile.preferences, dict) else {}
     reasons: list[str] = []
     hard_reject = False
     unclear = False
 
-    if any(term in title for term in map(_norm, BLOCKED_TERMS)):
+    blocked = tuple(map(_norm, BLOCKED_TERMS))
+    preferred_roles = tuple(map(_norm, _list(prefs.get("preferred_roles")))) or tuple(map(_norm, DEFAULT_ROLE_TERMS))
+    excluded = {_norm(x) for x in _list(prefs.get("excluded_companies")) + _list(prefs.get("previously_applied_companies"))}
+    locations = [_norm(x) for x in _list(prefs.get("preferred_locations"))]
+    work_modes = {_norm(x) for x in _list(prefs.get("work_modes"))}
+    if not work_modes:
+        work_modes = {"onsite", "hybrid", "remote"}
+
+    if any(term in title for term in blocked):
         hard_reject = True
-        reasons.append("Role is excluded by the candidate's software-development preferences.")
-    elif not any(token in title for token in (
-        "software engineer", "software developer", "backend", "systems engineer",
-        "python developer", "c developer", "c c developer", "c c++ developer", "c++ developer", "infrastructure engineer",
-        "networking engineer",
-    )):
+        reasons.append("This role category is excluded by the candidate's filters.")
+    elif not any(term in title for term in preferred_roles):
         hard_reject = True
-        reasons.append("Role title does not match the preferred software-development roles.")
+        reasons.append("The role title does not match the candidate's selected role families.")
 
     if company in excluded or any(
         company.startswith(name) or name.startswith(company) for name in excluded if company
     ):
         hard_reject = True
-        reasons.append("Company is on the candidate's applied-company exclusion list.")
+        reasons.append("Company is on the candidate's excluded or previously applied list.")
 
-    if job.bond_months is not None and (
-        job.bond_months > 12 or (job.bond_penalty_inr is not None and job.bond_penalty_inr >= 100000)
-    ):
-        hard_reject = True
-        reasons.append("Bond terms exceed the candidate's stated limits.")
-    elif job.bond_months is None and job.bond_penalty_inr is None:
-        reasons.append("Bond terms are not disclosed; verify before applying.")
-
-    normalized_fresher_terms = tuple(map(_norm, FRESHER_TERMS))
-    if job.min_experience_years is not None:
-        experience_score = 100 if job.min_experience_years <= 0 else 0
-        if job.min_experience_years > 0:
+    location_text = _norm(job.location)
+    job_text = _norm(f"{job.location} {job.description}")
+    if job.remote:
+        work_mode = "remote"
+        countries = [_norm(country) for country in (job.remote_countries or [])]
+        if not countries:
+            unclear = True
+            location_score = 0
+            reasons.append("Remote work eligibility from the candidate's country is not confirmed.")
+        elif any("india" in country for country in countries):
+            location_score = 100
+        else:
             hard_reject = True
-            reasons.append(f"Requires at least {job.min_experience_years:g} years of experience.")
-    elif any(term and term in description for term in normalized_fresher_terms):
+            location_score = 0
+            reasons.append("Remote eligibility does not include India.")
+    elif "hybrid" in job_text:
+        work_mode = "hybrid"
+        location_score = 100
+    else:
+        work_mode = "onsite"
+        location_score = 100
+
+    if work_mode not in work_modes:
+        hard_reject = True
+        reasons.append(f"{work_mode.title()} work is not enabled in the candidate's filters.")
+
+    if locations and work_mode != "remote" and not any(city in location_text for city in locations):
+        hard_reject = True
+        location_score = 0
+        reasons.append("The job location is outside the candidate's selected locations.")
+
+    max_experience = prefs.get("max_required_experience_years")
+    required_experience = getattr(job, "min_experience_years", None)
+    candidate_experience = getattr(profile, "total_experience_years", None)
+    if required_experience is not None:
+        if max_experience is not None and required_experience > float(max_experience):
+            hard_reject = True
+            reasons.append(f"The listing requires {required_experience:g} years, above the candidate's configured experience limit.")
+        if candidate_experience is not None and candidate_experience < required_experience:
+            hard_reject = True
+            reasons.append(f"The candidate has {candidate_experience:g} years; the listing requires {required_experience:g}.")
+        experience_score = 100 if not hard_reject else 0
+    elif any(term in description for term in map(_norm, FRESHER_TERMS)):
         experience_score = 100
     else:
         experience_score = 0
         unclear = True
         reasons.append("Experience eligibility is unclear from the available listing.")
 
-    education_text = _norm(job.education_text or job.description or "")
-    if any(term in education_text for term in (
-        "computer science", "computer applications", "computer engineering",
-        "information technology", "related field", "any discipline",
-        "bachelor degree", "bachelor s degree", "master degree", "master s degree",
-    )):
-        education_score = 100
-    else:
-        education_score = 0
+    education_score, education_unclear, education_reason = _eligible_education(
+        profile, job, getattr(job, "education_text", None) or ""
+    )
+    if education_unclear:
         unclear = True
-        reasons.append("Education eligibility is unclear or not stated in the available listing.")
+    if education_reason:
+        reasons.append(education_reason)
 
-    if job.remote:
-        countries = [_norm(country) for country in (job.remote_countries or [])]
-        if not countries:
-            location_score = 0
-            unclear = True
-            reasons.append("Remote work eligibility from India is not confirmed.")
-        elif any("india" in country for country in countries):
-            location_score = 100
-        else:
-            location_score = 0
-            hard_reject = True
-            reasons.append("Remote eligibility does not include India.")
-    else:
-        loc = _norm(job.location)
-        preferred = ("pune", "mumbai", "bengaluru", "bangalore", "vijayawada", "hyderabad")
-        location_score = 100 if any(city in loc for city in preferred) else 0
-        if location_score == 0:
-            hard_reject = True
-            reasons.append("On-site location is outside the candidate's preferred cities.")
-
-    req_skills = {_norm(skill) for skill in (job.required_skills or [])}
+    profile_skills = {_norm(x) for x in _list(getattr(profile, "skills", []))}
+    req_skills = {_norm(skill) for skill in _list(getattr(job, "required_skills", []))}
     matched = {
         skill for skill in req_skills
         if any(skill in candidate or candidate in skill for candidate in profile_skills)
@@ -115,16 +179,57 @@ def evaluate_job(profile: CandidateProfile, job: JobListing) -> dict[str, Any]:
     missing = sorted(req_skills - matched)
     skill_score = 100 if not req_skills else round(100 * len(matched) / len(req_skills))
 
+    minimum = _minimum_monthly(prefs, job.location)
     compensation = (
-        job.stipend_monthly_inr if job.stipend_monthly_inr is not None
-        else job.salary_min_monthly_inr
+        getattr(job, "stipend_monthly_inr", None)
+        if getattr(job, "stipend_monthly_inr", None) is not None
+        else getattr(job, "salary_min_monthly_inr", None)
     )
-    salary_score = 70 if compensation is None else (100 if compensation >= min_monthly else 0)
-    if compensation is not None and compensation < min_monthly:
+    if compensation is None:
+        salary_score = 0
+        if not prefs.get("allow_undisclosed_compensation", False):
+            unclear = True
+            reasons.append("Compensation is undisclosed; confirm it before applying.")
+        else:
+            salary_score = 70
+    elif compensation < minimum:
+        salary_score = 0
         hard_reject = True
-        reasons.append(f"Published monthly compensation is below the ₹{min_monthly:,} minimum.")
-    elif compensation is None:
-        reasons.append("Compensation is undisclosed; confirm it before applying.")
+        reasons.append(f"Published monthly compensation is below the configured ₹{minimum:,} minimum.")
+    else:
+        salary_score = 100
+
+    max_bond_months = prefs.get("max_bond_months")
+    max_bond_penalty = prefs.get("max_bond_penalty_inr")
+    bond_months = getattr(job, "bond_months", None)
+    bond_penalty = getattr(job, "bond_penalty_inr", None)
+    if bond_months is None and bond_penalty is None:
+        if not prefs.get("allow_undisclosed_bond", False):
+            unclear = True
+            reasons.append("Bond terms are not disclosed; verify before applying.")
+    else:
+        if max_bond_months is not None and bond_months is not None and bond_months > int(max_bond_months):
+            hard_reject = True
+            reasons.append("Bond duration exceeds the candidate's configured limit.")
+        if max_bond_penalty is not None and bond_penalty is not None and bond_penalty > int(max_bond_penalty):
+            hard_reject = True
+            reasons.append("Bond penalty exceeds the candidate's configured limit.")
+        if bond_months and bond_months > 0 and bond_penalty is None and not prefs.get("allow_undisclosed_bond", False):
+            unclear = True
+            reasons.append("The bond duration is listed, but its penalty is not disclosed.")
+
+    max_posting_age = int(prefs.get("max_posting_age_days", 14) or 0)
+    published_at = getattr(job, "published_at", None)
+    if max_posting_age > 0:
+        if published_at is None:
+            unclear = True
+            reasons.append("The posting date is not available, so the listing's age cannot be verified.")
+        else:
+            published = published_at if published_at.tzinfo else published_at.replace(tzinfo=timezone.utc)
+            age_days = (datetime.now(timezone.utc) - published.astimezone(timezone.utc)).total_seconds() / 86400
+            if age_days > max_posting_age:
+                hard_reject = True
+                reasons.append(f"The opening is older than the {max_posting_age}-day posting window.")
 
     breakdown = {
         "technical_skill": round(skill_score * 0.35),
@@ -134,10 +239,10 @@ def evaluate_job(profile: CandidateProfile, job: JobListing) -> dict[str, Any]:
         "compensation": round(salary_score * 0.15),
     }
     score = min(100, sum(breakdown.values()))
-
-    if not job.active:
+    if not getattr(job, "active", True):
         hard_reject = True
         reasons.append("Vacancy is marked inactive.")
+
     if hard_reject:
         status = "rejected"
     elif unclear:
