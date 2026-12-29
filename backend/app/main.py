@@ -6,23 +6,27 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api import router
+from app.auth import reset_current_user, set_current_user, verify_firebase_id_token
 from app.core.config import settings
-from app.db import SessionLocal
 from app.gmail_api import router as gmail_router
-from app.seed import ensure_default_profile
 import app.models  # noqa: F401
+
+
+SCHEDULED_PATHS = {"/api/sources/refresh", "/api/jobs/evaluate-all"}
+PUBLIC_PATHS = {"/health", "/api/integrations/gmail/callback"}
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    if settings.app_env == "production" and not settings.app_access_token:
-        raise RuntimeError("APP_ACCESS_TOKEN must be configured in production.")
-    with SessionLocal() as db:
-        ensure_default_profile(db)
+    if settings.app_env == "production":
+        if not settings.firebase_project_id:
+            raise RuntimeError("FIREBASE_PROJECT_ID must be configured in production.")
+        if not settings.app_access_token:
+            raise RuntimeError("APP_ACCESS_TOKEN must be configured for scheduled maintenance jobs.")
     yield
 
 
-app = FastAPI(title=settings.app_name, version="0.2.0", lifespan=lifespan)
+app = FastAPI(title=settings.app_name, version="0.3.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
@@ -33,22 +37,35 @@ app.add_middleware(
 
 
 @app.middleware("http")
-async def require_workspace_key(request: Request, call_next):
-    public_paths = {"/health", "/api/integrations/gmail/callback"}
-    if (
-        settings.app_env != "production"
-        or request.method == "OPTIONS"
-        or request.url.path in public_paths
-        or not request.url.path.startswith("/api/")
-    ):
+async def require_account_auth(request: Request, call_next):
+    path = request.url.path
+    if request.method == "OPTIONS" or path in PUBLIC_PATHS or not path.startswith("/api/"):
         return await call_next(request)
-    expected = settings.app_access_token
-    supplied = request.headers.get("authorization", "")
-    if not expected or not supplied.startswith("Bearer ") or not secrets.compare_digest(
-        supplied[7:], expected
+
+    if settings.app_env != "production" and not settings.firebase_project_id:
+        return await call_next(request)
+
+    authorization = request.headers.get("authorization", "")
+    scheduled = path in SCHEDULED_PATHS
+    if scheduled and settings.app_access_token and authorization.startswith("Bearer ") and secrets.compare_digest(
+        authorization[7:], settings.app_access_token
     ):
-        return JSONResponse({"detail": "Workspace access key is missing or invalid."}, status_code=401)
-    return await call_next(request)
+        tokens = set_current_user("system")
+    else:
+        if not authorization.startswith("Bearer "):
+            return JSONResponse({"detail": "Sign in to access this account."}, status_code=401)
+        try:
+            decoded = verify_firebase_id_token(authorization[7:])
+        except Exception as exc:
+            status_code = getattr(exc, "status_code", 401)
+            detail = getattr(exc, "detail", "Authentication failed.")
+            return JSONResponse({"detail": detail}, status_code=status_code)
+        tokens = set_current_user(decoded["uid"], decoded.get("email", ""))
+
+    try:
+        return await call_next(request)
+    finally:
+        reset_current_user(tokens)
 
 
 app.include_router(router)
