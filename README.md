@@ -18,7 +18,7 @@ A single-user workspace for discovering fresher software-development roles, chec
 
 GitHub stores the source and runs CI. GitHub Pages only serves static files; it cannot run the FastAPI API or database. The included `render.yaml` configures a free Render static frontend and free Render API, with Neon Free PostgreSQL for persistent data.
 
-Free tiers have limits: Render's free API sleeps after 15 minutes without inbound traffic and can take about a minute to wake. Render's free Postgres expires after 30 days, so do **not** use it for this app's database. Neon Free currently includes 1 GB storage per project and 100 compute-hours per month. Provider limits can change; check current dashboards before deployment.
+Free tiers have limits: Render grants 750 free instance-hours per workspace each calendar month; its free API sleeps after 15 minutes without inbound traffic and can take about a minute to wake. Render's free Postgres expires after 30 days, so do **not** use it for this app's database. Neon Free currently includes 1 GB Postgres storage, 100 CU-hours and 5 GB public network transfer per project/month; Neon computes scale to zero after five idle minutes. Provider limits can change; check current dashboards before deployment.
 
 ### Deploy steps
 
@@ -39,7 +39,7 @@ The access key is held in browser `sessionStorage` for the active tab only. Rota
 - The API runs on Render Free and sleeps after 15 minutes idle; the first request after sleep can take around one minute.
 - Neon Free is used instead of Render Postgres because Render's free Postgres expires after 30 days.
 - Resume PDFs and Gmail tokens are stored in Postgres; Gmail tokens are Fernet-encrypted.
-- GitHub Actions refreshes registered job boards once daily at 09:00 India time using the saved board registry. This avoids a paid worker, Redis instance or persistent disk. The scheduled workflow runs from the repository's default branch after this PR is merged.
+- GitHub Actions refreshes registered job boards once daily at 09:00 India time and re-evaluates active jobs using the saved board registry. This avoids a paid worker, Redis instance or persistent disk. Scheduled workflows run from the repository's default branch after this PR is merged.
 
 ## Local development
 
