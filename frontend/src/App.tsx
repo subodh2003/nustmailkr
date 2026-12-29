@@ -1,6 +1,7 @@
 import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
 import { onIdTokenChanged, signOut, type User } from "firebase/auth";
-import { api, setApiAccessToken, Account, Application, Contact, EmailDraft, GmailStatus, Job, MatchRow, Profile, Research, SourceBoard } from "./api";
+import { api, setApiAccessToken, Account, AccountUsage, Application, Contact, EmailDraft, GmailStatus, Job, MatchRow, Profile, Research, SourceBoard } from "./api";
+import AccountSettings from "./AccountSettings";
 import AuthGate from "./AuthGate";
 import { auth } from "./firebase";
 
@@ -19,6 +20,7 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [account, setAccount] = useState<Account | null>(null);
+  const [usage, setUsage] = useState<AccountUsage | null>(null);
   const [consentRequired, setConsentRequired] = useState(false);
   const [page, setPage] = useState<Page>("Overview");
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -42,10 +44,10 @@ export default function App() {
   async function refresh() {
     setLoading(true); setError("");
     try {
-      const [p, j, s, m, a, r, c, d, g] = await Promise.all([
-        api.profile(), api.jobs(), api.sources(), api.matches(), api.applications(), api.research(), api.contacts(), api.drafts(), api.gmailStatus(),
+      const [p, j, s, m, a, r, c, d, g, u] = await Promise.all([
+        api.profile(), api.jobs(), api.sources(), api.matches(), api.applications(), api.research(), api.contacts(), api.drafts(), api.gmailStatus(), api.accountUsage(),
       ]);
-      setProfile(p); setJobs(j); setSourceBoards(s); setMatches(m); setApplications(a); setResearch(r); setContacts(c); setDrafts(d); setGmail(g);
+      setProfile(p); setJobs(j); setSourceBoards(s); setMatches(m); setApplications(a); setResearch(r); setContacts(c); setDrafts(d); setGmail(g); setUsage(u);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load the workspace.");
     } finally { setLoading(false); }
@@ -265,6 +267,8 @@ export default function App() {
           {page === "Email Drafts" && <DraftsPage jobs={jobs} contacts={contacts} drafts={drafts} gmailConnected={Boolean(gmail?.connected_accounts.length)} onGenerate={async (jobId, contactId) => { await api.generateDraft(jobId, contactId); await refresh(); setNotice("Personalised draft generated. Review it before approval."); }} onSave={async (id, subject, body) => { await api.updateDraft(id, subject, body); await refresh(); setNotice("Draft updated."); }} onApprove={async (id) => { await api.approveDraft(id); await refresh(); setNotice("Draft approved. It has not been sent."); }} onUpload={uploadResume} onSend={sendDraft} />}
           {page === "Applications" && <div className="panel table-panel"><div className="panel-head"><div><h2>Application tracker</h2><p>{activeApplications.length} active applications</p></div></div><ApplicationTable applications={applications} onStatus={updateStatus} /></div>}
           {page === "Settings" && profile && <section className="stack">
+            {usage && <UsageSettings usage={usage} />}
+            <AccountSettings email={user.email ?? ""} onDeleted={() => { setApiAccessToken(null); if (auth) void signOut(auth); }} />
             <GmailSettings gmail={gmail} busy={busy} onConnect={connectGmail} onSync={syncReplies} />
             <ProfileSettings profile={profile} onSave={async (values) => {
               setBusy(true);
@@ -557,6 +561,17 @@ function ConsentGate({ account, onAccept, busy, error }: { account: Account; onA
     <button className="btn btn-primary" disabled={busy || !accepted}>{busy ? "Saving…" : "Accept and continue"}</button>
     <small>You can request an export or deletion of your account data from account settings.</small>
   </form></div>;
+}
+
+function UsageSettings({ usage }: { usage: AccountUsage }) {
+  return <section className="panel usage-panel">
+    <div className="panel-head"><div><h2>Free account usage</h2><p>No payment method, paid fallback or automatic charges.</p></div><span className="count-pill">FREE</span></div>
+    <div className="usage-grid">
+      <div><b>Email sends</b><strong>{usage.email_sends_limit > 0 ? `${usage.email_sends_today} / ${usage.email_sends_limit}` : "Disabled"}</strong><small>{usage.email_sends_limit > 0 ? `${usage.email_sends_remaining} remaining today` : "A daily free limit must be configured before sending is enabled."}</small></div>
+      <div><b>AI generation</b><strong>Unavailable</strong><small>Cloud AI is off until a free provider and both account/global quotas are verified.</small></div>
+    </div>
+    <p className="usage-note">Template-based email drafts remain available at no API cost. If a configured limit is reached, that feature stops instead of switching to a paid service.</p>
+  </section>;
 }
 
 function Empty({ title, detail, action }: { title: string; detail: string; action?: () => void }) {
