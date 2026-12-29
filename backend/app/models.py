@@ -206,7 +206,10 @@ class EmailHistory(Base):
 
 class IntegrationAccount(Base):
     __tablename__ = "integration_accounts"
-    __table_args__ = (UniqueConstraint("owner_id", "provider", "account_email", name="uq_integration_owner_provider_account"),)
+    __table_args__ = (
+        UniqueConstraint("provider", "account_email", name="uq_integration_provider_account"),
+        UniqueConstraint("owner_id", "provider", "account_email", name="uq_integration_owner_provider_account"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     owner_id: Mapped[str] = mapped_column(String(128), default="local", index=True)
