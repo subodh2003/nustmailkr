@@ -33,6 +33,7 @@ jobs:
       - run: pytest
         env:
           DATABASE_URL: sqlite:////tmp/nustmailkr-tests.db
+      - run: docker build -f backend/Dockerfile -t nustmailkr-api .
   frontend:
     runs-on: ubuntu-latest
     defaults:
@@ -44,4 +45,6 @@ jobs:
         with:
           node-version: "22"
       - run: npm install
+      - run: npm audit fix
+      - run: npm audit --audit-level=high
       - run: npm run build
