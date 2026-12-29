@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     free_ai_daily_limit: int = 0
     free_daily_email_limit: int = 5
     free_active_application_limit: int = 50
+    free_account_resume_storage_limit_bytes: int = 26214400
     global_ai_daily_limit: int = 0
     app_secret_key: str | None = None
     token_encryption_key: str | None = None
