@@ -337,6 +337,7 @@ def test_free_active_application_limit_is_enforced_and_released_on_close(client:
     assert blocked.status_code == 429
 
     application_id = first_application.json()["id"]
+    application_id = first_application.json()["id"]
     closed = client.patch(f"/api/applications/{application_id}", headers=headers, json={"status": "Closed"})
     assert closed.status_code == 200
     allowed = client.post("/api/applications", headers=headers, json={"job_id": second_job.json()["id"]})
