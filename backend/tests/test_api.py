@@ -8,6 +8,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.api import router
+from app.auth import reset_current_user, set_current_user
 from app.gmail_api import router as gmail_router
 import app.api as api_module
 from app.db import Base, get_db
@@ -32,6 +33,18 @@ def client() -> Generator[TestClient, None, None]:
             db.close()
 
     app = FastAPI()
+
+    @app.middleware("http")
+    async def test_identity(request, call_next):
+        tokens = set_current_user(
+            request.headers.get("x-test-user", "local"),
+            request.headers.get("x-test-email", "local@example.test"),
+        )
+        try:
+            return await call_next(request)
+        finally:
+            reset_current_user(tokens)
+
     app.include_router(router)
     app.include_router(gmail_router, prefix="/api")
     app.dependency_overrides[get_db] = override_db
@@ -175,3 +188,60 @@ def test_disabled_source_is_not_refreshed(client: TestClient):
     response = client.post("/api/sources/refresh")
     assert response.status_code == 200
     assert response.json() == {"refreshed": 0, "failed": 0, "results": []}
+
+
+
+def test_accounts_and_profiles_are_isolated(client: TestClient):
+    first = {"x-test-user": "user-one", "x-test-email": "one@example.test"}
+    second = {"x-test-user": "user-two", "x-test-email": "two@example.test"}
+
+    account_one = client.get("/api/account/me", headers=first)
+    account_two = client.get("/api/account/me", headers=second)
+    assert account_one.status_code == 200
+    assert account_two.status_code == 200
+    assert account_one.json()["email"] == "one@example.test"
+    assert account_one.json()["plan"] == "free"
+    assert account_two.json()["email"] == "two@example.test"
+
+    client.put("/api/profile", headers=first, json={"full_name": "First User"})
+    assert client.get("/api/profile", headers=first).json()["full_name"] == "First User"
+    assert client.get("/api/profile", headers=second).json()["full_name"] == ""
+
+
+def test_applications_research_and_contacts_are_private(client: TestClient):
+    first = {"x-test-user": "user-one", "x-test-email": "one@example.test"}
+    second = {"x-test-user": "user-two", "x-test-email": "two@example.test"}
+    job = client.post("/api/jobs", json=job_payload())
+    assert job.status_code == 201
+    job_id = job.json()["id"]
+
+    app = client.post("/api/applications", headers=first, json={"job_id": job_id})
+    assert app.status_code == 201
+    application_id = app.json()["id"]
+    assert client.get("/api/applications", headers=second).json() == []
+    assert client.patch(
+        f"/api/applications/{application_id}", headers=second, json={"status": "Interview"}
+    ).status_code == 404
+    assert client.get(
+        f"/api/applications/{application_id}/events", headers=second
+    ).status_code == 404
+
+    research = client.post("/api/companies/research", headers=first, json={
+        "company_name": "Private Company",
+        "product_summary": "A source-backed description for one account only.",
+        "source_urls": ["https://example.test/company"],
+    })
+    assert research.status_code == 201
+    assert client.get("/api/companies/research", headers=second).json() == []
+
+    contact = client.post("/api/contacts", headers=first, json={
+        "company_name": "Private Company",
+        "public_email": "recruiter@example.test",
+        "evidence_url": "https://example.test/team",
+    })
+    assert contact.status_code == 201
+    assert client.get("/api/contacts", headers=second).json() == []
+    assert client.patch(
+        f"/api/contacts/{contact.json()['id']}/verification",
+        headers=second, json={"verified": True},
+    ).status_code == 404
