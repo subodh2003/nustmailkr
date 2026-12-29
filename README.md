@@ -23,7 +23,7 @@ Free tiers have limits: Render grants 750 free instance-hours per workspace each
 ### Deploy steps
 
 1. Push this repository to GitHub and connect it to Render using **New → Blueprint**. Select this repository and deploy the services in `render.yaml`.
-2. Create a Neon Free project. Set its PostgreSQL connection string as `DATABASE_URL` on the Render API service. The app normalizes `postgres://` and `postgresql://` URLs to the psycopg 3 SQLAlchemy driver.
+2. Create a Neon Free project. Set its **direct (unpooled) PostgreSQL connection string** as `DATABASE_URL` on the Render API service; use the connection string with SSL enabled (`sslmode=require`). The API uses SQLAlchemy's own connection pool, and Alembic migrations run at service startup. The app normalizes `postgres://` and `postgresql://` URLs to the psycopg 3 SQLAlchemy driver.
 3. Set `APP_ACCESS_TOKEN` to a long random secret. Generate one locally with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. This is the key entered on the frontend unlock screen; never commit it.
 4. Set `TOKEN_ENCRYPTION_KEY` to a Fernet key generated with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
 5. Add `OPENAI_API_KEY` for AI email draft generation.
