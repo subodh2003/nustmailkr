@@ -359,3 +359,42 @@ def test_email_draft_uses_zero_cost_template_generation(client: TestClient):
     assert draft.json()["status"] == "Draft"
     assert "Backend Developer" in draft.json()["subject"]
     assert "developer infrastructure products" in draft.json()["body"]
+
+def test_resume_storage_limit_is_account_scoped_and_allows_replacement(client: TestClient, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "free_account_resume_storage_limit_bytes", 10)
+    headers = {"x-test-user": "resume-owner", "x-test-email": "resume-owner@example.test"}
+    client.get("/api/account/me", headers=headers)
+    job = client.post("/api/jobs", json=job_payload())
+    assert job.status_code == 201
+    research = client.post("/api/companies/research", headers=headers, json={
+        "company_name": "Example Product",
+        "product_summary": "Developer infrastructure.",
+        "source_urls": ["https://example.test/company"],
+    })
+    assert research.status_code == 201
+    job_id = job.json()["id"]
+    first_draft = client.post(f"/api/jobs/{job_id}/email-drafts", headers=headers, json={})
+    second_draft = client.post(f"/api/jobs/{job_id}/email-drafts", headers=headers, json={})
+    assert first_draft.status_code == 201
+    assert second_draft.status_code == 201
+
+    first_upload = client.post(
+        f"/api/email-drafts/{first_draft.json()[\"id\"]}/resume",
+        headers=headers, files={"file": ("resume.pdf", b"%PDF-123", "application/pdf")},
+    )
+    assert first_upload.status_code == 200
+    replacement = client.post(
+        f"/api/email-drafts/{first_draft.json()[\"id\"]}/resume",
+        headers=headers, files={"file": ("resume-v2.pdf", b"%PDF-456", "application/pdf")},
+    )
+    assert replacement.status_code == 200
+    blocked = client.post(
+        f"/api/email-drafts/{second_draft.json()[\"id\"]}/resume",
+        headers=headers, files={"file": ("resume.pdf", b"%PDF-789", "application/pdf")},
+    )
+    assert blocked.status_code == 413
+    usage = client.get("/api/account/usage", headers=headers).json()
+    assert usage["resume_storage_used_bytes"] == 8
+    assert usage["resume_storage_remaining_bytes"] == 2
