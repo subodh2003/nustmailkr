@@ -137,3 +137,11 @@ def test_indian_city_profile_uses_apac_jobicy_region():
         preferences={"preferred_locations": ["Pune"]},
     )
     assert _candidate_country(profile) == ("IN", "apac", "India")
+
+
+def test_country_detection_does_not_treat_us_inside_business_as_united_states():
+    profile = SimpleNamespace(
+        location="Business Bay, Dubai",
+        preferences={"preferred_locations": ["Dubai"]},
+    )
+    assert _candidate_country(profile) == (None, None, None)

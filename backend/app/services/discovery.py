@@ -94,8 +94,10 @@ def _candidate_country(profile: CandidateProfile) -> tuple[str | None, str | Non
         " ".join(str(item) for item in preferred_locations if item),
         str(prefs.get("country") or ""),
     ]).lower()
+    normalized_raw = re.sub(r"[^a-z0-9]+", " ", raw).strip()
     for country, (code, slug, label) in _COUNTRY_MAP.items():
-        if country in raw or (country == "united states" and "usa" in raw) or (country == "united kingdom" and "uk" in raw):
+        pattern = rf"\b{re.escape(country)}\b"
+        if re.search(pattern, normalized_raw):
             return code, slug, label
     if any(city in raw for city in _INDIA_CITIES):
         return "IN", "apac", "India"
