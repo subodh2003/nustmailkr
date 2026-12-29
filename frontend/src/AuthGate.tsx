@@ -1,0 +1,99 @@
+import { FormEvent, useState } from "react";
+import {
+  createUserWithEmailAndPassword,
+  reload,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signOut,
+  User,
+} from "firebase/auth";
+import { auth, firebaseConfigured } from "./firebase";
+
+type Props = { user: User | null; ready: boolean; error?: string; onRefresh: () => Promise<void> };
+
+type Mode = "signin" | "signup" | "reset";
+
+export default function AuthGate({ user, ready, error, onRefresh }: Props) {
+  const [mode, setMode] = useState<Mode>("signin");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [accepted, setAccepted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [formError, setFormError] = useState("");
+  const legalReady = (import.meta.env.VITE_TERMS_VERSION as string | undefined) &&
+    (import.meta.env.VITE_PRIVACY_VERSION as string | undefined) &&
+    import.meta.env.VITE_TERMS_VERSION !== "draft" && import.meta.env.VITE_PRIVACY_VERSION !== "draft";
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true); setFormError(""); setMessage("");
+    try {
+      if (!auth) throw new Error("Firebase Authentication is not configured.");
+      if (mode === "signup") {
+        if (!legalReady) throw new Error("Registration is disabled until the final Terms and Privacy Policy are published.");
+        if (!accepted) throw new Error("Please review and accept the Terms of Service and Privacy Policy.");
+        const credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
+        await sendEmailVerification(credential.user);
+        setMessage("Verification email sent. Verify your address, then return here and refresh verification status.");
+      } else if (mode === "reset") {
+        await sendPasswordResetEmail(auth, email.trim());
+        setMessage("Password reset email sent. Check your inbox.");
+      } else {
+        const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
+        if (credential.user.emailVerified) await onRefresh();
+      }
+    } catch (e) {
+      setFormError(e instanceof Error ? e.message : "Authentication failed.");
+    } finally { setBusy(false); }
+  }
+
+  async function refreshVerification() {
+    if (!user) return;
+    setBusy(true); setFormError(""); setMessage("");
+    try { await reload(user); await user.getIdToken(true); await onRefresh(); }
+    catch (e) { setFormError(e instanceof Error ? e.message : "Could not refresh verification status."); }
+    finally { setBusy(false); }
+  }
+
+  if (!firebaseConfigured || !auth) return <div className="login-shell"><section className="panel login-panel">
+    <div className="brand"><div className="brand-mark">N</div><div><b>NustMail</b><small>FREE JOB SEARCH WORKSPACE</small></div></div>
+    <h1>Authentication setup required</h1>
+    <p>Firebase client settings have not been configured. Account registration stays unavailable until the owner connects a Firebase project on the free Spark plan.</p>
+  </section></div>;
+
+  if (!ready) return <div className="login-shell"><div className="panel login-panel">Checking your secure session…</div></div>;
+
+  if (user && !user.emailVerified) return <div className="login-shell"><section className="panel login-panel">
+    <div className="brand"><div className="brand-mark">N</div><div><b>NustMail</b><small>EMAIL VERIFICATION</small></div></div>
+    <h1>Verify your email</h1><p>We sent a verification link to <b>{user.email}</b>. Your workspace stays locked until your email is verified.</p>
+    {message && <div className="alert alert-success">{message}</div>}{formError && <div className="alert alert-error">{formError}</div>}
+    <button className="btn btn-primary" disabled={busy} onClick={() => void refreshVerification()}>{busy ? "Checking…" : "I've verified my email"}</button>
+    <button className="btn btn-secondary" disabled={busy} onClick={async () => { setBusy(true); try { await sendEmailVerification(user); setMessage("A new verification email was sent."); } catch (e) { setFormError(e instanceof Error ? e.message : "Could not resend verification."); } finally { setBusy(false); } }}>Resend verification email</button>
+    <button className="text-btn" onClick={() => void signOut(auth)}>Sign out</button>
+  </section></div>;
+
+  if (user && user.emailVerified) return null;
+
+  return <div className="login-shell"><form className="panel login-panel" onSubmit={submit}>
+    <div className="brand"><div className="brand-mark">N</div><div><b>NustMail</b><small>YOUR JOB SEARCH WORKSPACE</small></div></div>
+    <h1>{mode === "signup" ? "Create your free account" : mode === "reset" ? "Reset your password" : "Welcome back"}</h1>
+    <p>Keep your job search, applications and email history private to your account.</p>
+    {error && <div className="alert alert-error">{error}</div>}{formError && <div className="alert alert-error">{formError}</div>}{message && <div className="alert alert-success">{message}</div>}
+    <label>Email address<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label>
+    {mode !== "reset" && <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} autoComplete={mode === "signup" ? "new-password" : "current-password"} required /></label>}
+    {mode === "signup" && <>
+      <label className="consent-check"><input type="checkbox" checked={accepted} disabled={!legalReady} onChange={(e) => setAccepted(e.target.checked)} />
+        <span>I have read and agree to the <a href="/legal/terms-of-service.html" target="_blank" rel="noreferrer">Terms of Service</a> and <a href="/legal/privacy-policy.html" target="_blank" rel="noreferrer">Privacy Policy</a>.</span>
+      </label>
+      {!legalReady && <div className="draft-warning">Account creation is disabled until the final legal documents and versions are configured. No draft policy will be treated as user consent.</div>}
+    </>}
+    <button className="btn btn-primary" type="submit" disabled={busy || (mode === "signup" && (!legalReady || !accepted))}>{busy ? "Please wait…" : mode === "signup" ? "Create account" : mode === "reset" ? "Send reset link" : "Sign in"}</button>
+    <div className="auth-links">
+      {mode !== "signin" && <button type="button" className="text-btn" onClick={() => { setMode("signin"); setFormError(""); setMessage(""); }}>Back to sign in</button>}
+      {mode === "signin" && <><button type="button" className="text-btn" onClick={() => setMode("signup")}>Create account</button><button type="button" className="text-btn" onClick={() => setMode("reset")}>Forgot password?</button></>}
+    </div>
+    <small>Free access only. No payment method, paid fallback or automatic upgrade.</small>
+  </form></div>;
+}
