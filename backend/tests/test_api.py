@@ -89,6 +89,7 @@ def test_job_duplicate_and_application_history(client: TestClient):
     duplicate = client.post("/api/jobs", json=job_payload())
     assert duplicate.status_code == 409
 
+    client.get("/api/account/me")
     application = client.post("/api/applications", json={"job_id": job_id})
     assert application.status_code == 201
     application_id = application.json()["id"]
@@ -216,6 +217,8 @@ def test_applications_research_and_contacts_are_private(client: TestClient):
     job = client.post("/api/jobs", json=job_payload())
     assert job.status_code == 201
     job_id = job.json()["id"]
+    client.get("/api/account/me", headers=first)
+    client.get("/api/account/me", headers=second)
 
     app = client.post("/api/applications", headers=first, json={"job_id": job_id})
     assert app.status_code == 201
@@ -319,6 +322,7 @@ def test_free_active_application_limit_is_enforced_and_released_on_close(client:
 
     monkeypatch.setattr(settings, "free_active_application_limit", 1)
     headers = {"x-test-user": "limited-apps", "x-test-email": "limited-apps@example.test"}
+    client.get("/api/account/me", headers=headers)
     first_job = client.post("/api/jobs", json=job_payload())
     assert first_job.status_code == 201
     second_job_payload = job_payload()
