@@ -20,7 +20,7 @@ Depending on the features a person uses, NustMail may process:
 - Saved job boards, matching results, application status, notes, status history and follow-up reminders.
 - Company research, source URLs and recruiter contact details entered by the user.
 - Email drafts, recipient addresses, sent-message identifiers, reply metadata and uploaded resume attachments.
-- Gmail account address, OAuth scopes, and encrypted OAuth access/refresh tokens.
+- Gmail account address, OAuth scopes, and encrypted OAuth access/refresh tokens. Reply sync uses the Gmail metadata-only scope and requests sender, subject and date headers without downloading message bodies.
 - Security, diagnostic and usage records needed to protect the service and enforce free-plan limits.
 
 NustMail should not request passwords to a user's Gmail account. Google OAuth is used for Gmail integration.
@@ -41,7 +41,7 @@ Draft generation currently uses local deterministic templates and does not call 
 
 ## 6. Gmail permissions
 
-If the user connects Gmail, NustMail requests limited OAuth scopes for sending and reading message/thread metadata needed to sync replies. When an account is deleted, NustMail first attempts to revoke its Google OAuth grant; if Google cannot confirm revocation, deletion is paused and the user is asked to retry or revoke access through Google. NustMail must explain the permissions before authorization, store tokens encrypted, restrict access to the account owner, provide disconnect/revocation controls, and avoid reading unrelated message content. The exact Google API behavior and scope verification must be confirmed before public launch.
+If the user connects Gmail, NustMail requests limited OAuth scopes for sending and reading message/thread metadata needed to sync replies. Reply sync requests only From, Subject and Date headers in metadata format; it does not request email bodies. When an account is deleted, NustMail first attempts to revoke its Google OAuth grant; if Google cannot confirm revocation, deletion is paused and the user is asked to retry or revoke access through Google. NustMail must explain the permissions before authorization, store tokens encrypted, restrict access to the account owner, provide disconnect/revocation controls, and avoid reading unrelated message content. The exact Google API behavior and scope verification must be confirmed before public launch.
 
 ## 7. Sharing and sale
 
