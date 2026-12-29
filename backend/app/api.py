@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.auth import current_user_id
 from app.db import get_db
 from app.models import (
     Application, ApplicationEvent, CompanyResearch, EmailDraft, FollowUp, JobListing,
@@ -30,12 +31,12 @@ router = APIRouter(prefix="/api")
 
 @router.get("/profile", response_model=ProfileRead)
 def get_profile(db: Session = Depends(get_db)):
-    return ensure_default_profile(db)
+    return ensure_default_profile(db, current_user_id())
 
 
 @router.put("/profile", response_model=ProfileRead)
 def update_profile(payload: ProfileUpdate, db: Session = Depends(get_db)):
-    profile = ensure_default_profile(db)
+    profile = ensure_default_profile(db, current_user_id())
     for key, value in payload.model_dump(exclude_unset=True).items():
         setattr(profile, key, str(value) if key in {"github_url", "linkedin_url"} and value else value)
     db.commit()
@@ -85,7 +86,7 @@ def evaluate_one(job_id: int, db: Session = Depends(get_db)):
     job = db.get(JobListing, job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found.")
-    profile = ensure_default_profile(db)
+    profile = ensure_default_profile(db, current_user_id())
     result = evaluate_job(profile, job)
     match = db.scalar(select(JobMatch).where(
         JobMatch.profile_id == profile.id, JobMatch.job_id == job.id
@@ -103,21 +104,25 @@ def evaluate_one(job_id: int, db: Session = Depends(get_db)):
 
 @router.post("/jobs/evaluate-all")
 def evaluate_all(db: Session = Depends(get_db)):
-    profile = ensure_default_profile(db)
+    owner_id = current_user_id()
+    profiles = list(db.scalars(select(CandidateProfile))) if owner_id == "system" else [ensure_default_profile(db, owner_id)]
     jobs = list(db.scalars(select(JobListing).where(JobListing.active.is_(True))))
-    for job in jobs:
-        result = evaluate_job(profile, job)
-        match = db.scalar(select(JobMatch).where(
-            JobMatch.profile_id == profile.id, JobMatch.job_id == job.id
-        ))
-        if match is None:
-            db.add(JobMatch(profile_id=profile.id, job_id=job.id, **result))
-        else:
-            for key, value in result.items():
-                setattr(match, key, value)
-            match.evaluated_at = datetime.now(timezone.utc)
+    evaluated = 0
+    for profile in profiles:
+        for job in jobs:
+            result = evaluate_job(profile, job)
+            match = db.scalar(select(JobMatch).where(
+                JobMatch.profile_id == profile.id, JobMatch.job_id == job.id
+            ))
+            if match is None:
+                db.add(JobMatch(profile_id=profile.id, job_id=job.id, **result))
+            else:
+                for key, value in result.items():
+                    setattr(match, key, value)
+                match.evaluated_at = datetime.now(timezone.utc)
+            evaluated += 1
     db.commit()
-    return {"evaluated": len(jobs)}
+    return {"evaluated": evaluated}
 
 
 @router.get("/matches")
@@ -126,7 +131,7 @@ def list_matches(
     limit: int = Query(default=100, ge=1, le=250),
     db: Session = Depends(get_db),
 ):
-    profile = ensure_default_profile(db)
+    profile = ensure_default_profile(db, current_user_id())
     query = select(JobMatch, JobListing).join(JobListing).where(JobMatch.profile_id == profile.id)
     if status:
         query = query.where(JobMatch.status == status)
@@ -155,7 +160,7 @@ def _validate_board(kind: str, board_key: str) -> None:
 
 
 async def _ingest_board(
-    kind: str, board_key: str, company_label: str, db: Session
+    kind: str, board_key: str, company_label: str, db: Session, owner_id: str
 ) -> IngestResult:
     _validate_board(kind, board_key)
     try:
@@ -163,9 +168,9 @@ async def _ingest_board(
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Source fetch failed: {type(exc).__name__}") from exc
 
-    source = db.scalar(select(JobSource).where(JobSource.kind == kind, JobSource.board_key == board_key))
+    source = db.scalar(select(JobSource).where(JobSource.owner_id == owner_id, JobSource.kind == kind, JobSource.board_key == board_key))
     if source is None:
-        source = JobSource(kind=kind, board_key=board_key, company_name=company_label)
+        source = JobSource(owner_id=owner_id, kind=kind, board_key=board_key, company_name=company_label)
         db.add(source)
     else:
         source.company_name = company_label
@@ -231,18 +236,18 @@ async def _ingest_board(
 
 @router.get("/sources", response_model=list[JobSourceRead])
 def list_sources(db: Session = Depends(get_db)):
-    return list(db.scalars(select(JobSource).order_by(JobSource.company_name.asc())))
+    return list(db.scalars(select(JobSource).where(JobSource.owner_id == current_user_id()).order_by(JobSource.company_name.asc())))
 
 
 @router.post("/sources", response_model=JobSourceRead, status_code=201)
 def register_source(payload: JobSourceCreate, db: Session = Depends(get_db)):
     _validate_board(payload.kind, payload.board_key)
     source = db.scalar(select(JobSource).where(
-        JobSource.kind == payload.kind, JobSource.board_key == payload.board_key
+        JobSource.owner_id == current_user_id(), JobSource.kind == payload.kind, JobSource.board_key == payload.board_key
     ))
     if source is None:
         source = JobSource(
-            kind=payload.kind, board_key=payload.board_key,
+            owner_id=current_user_id(), kind=payload.kind, board_key=payload.board_key,
             company_name=payload.company_name.strip() or payload.board_key,
             enabled=payload.enabled,
         )
@@ -257,7 +262,7 @@ def register_source(payload: JobSourceCreate, db: Session = Depends(get_db)):
 
 @router.patch("/sources/{source_id}", response_model=JobSourceRead)
 def update_source(source_id: int, payload: JobSourceUpdate, db: Session = Depends(get_db)):
-    source = db.get(JobSource, source_id)
+    source = db.scalar(select(JobSource).where(JobSource.id == source_id, JobSource.owner_id == current_user_id()))
     if source is None:
         raise HTTPException(status_code=404, detail="Job board not found.")
     if payload.enabled is not None:
@@ -275,19 +280,20 @@ async def ingest_jobs(
     db: Session = Depends(get_db),
 ):
     company_label = company_name.strip() if company_name and company_name.strip() else board_key
-    return await _ingest_board(kind, board_key, company_label, db)
+    return await _ingest_board(kind, board_key, company_label, db, current_user_id())
 
 
 @router.post("/sources/refresh")
 async def refresh_registered_sources(db: Session = Depends(get_db)):
-    sources = list(db.scalars(
-        select(JobSource).where(JobSource.enabled.is_(True)).order_by(JobSource.id.asc())
-    ))
+    source_query = select(JobSource).where(JobSource.enabled.is_(True))
+    if current_user_id() != "system":
+        source_query = source_query.where(JobSource.owner_id == current_user_id())
+    sources = list(db.scalars(source_query.order_by(JobSource.id.asc())))
     results = []
     for source in sources:
         try:
             summary = await _ingest_board(
-                source.kind, source.board_key, source.company_name, db
+                source.kind, source.board_key, source.company_name, db, source.owner_id
             )
             results.append({
                 "source_id": source.id, "company_name": source.company_name,
@@ -310,7 +316,7 @@ async def refresh_registered_sources(db: Session = Depends(get_db)):
 def create_company_research(payload: CompanyResearchCreate, db: Session = Depends(get_db)):
     data = payload.model_dump()
     data["source_urls"] = [str(url) for url in payload.source_urls]
-    research = CompanyResearch(**data)
+    research = CompanyResearch(owner_id=current_user_id(), **data)
     db.add(research)
     db.commit()
     db.refresh(research)
@@ -319,7 +325,7 @@ def create_company_research(payload: CompanyResearchCreate, db: Session = Depend
 
 @router.get("/companies/research", response_model=list[CompanyResearchRead])
 def list_company_research(company_name: str | None = None, db: Session = Depends(get_db)):
-    query = select(CompanyResearch).order_by(CompanyResearch.created_at.desc())
+    query = select(CompanyResearch).where(CompanyResearch.owner_id == current_user_id()).order_by(CompanyResearch.created_at.desc())
     if company_name:
         query = query.where(func.lower(CompanyResearch.company_name) == company_name.lower())
     return list(db.scalars(query.limit(200)))
@@ -332,7 +338,7 @@ def create_contact(payload: RecruiterContactCreate, db: Session = Depends(get_db
     data["evidence_url"] = str(payload.evidence_url)
     if data["public_email"] and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", data["public_email"]):
         raise HTTPException(status_code=422, detail="Enter a valid publicly listed professional email.")
-    contact = RecruiterContact(**data, verified=False)
+    contact = RecruiterContact(owner_id=current_user_id(), **data, verified=False)
     db.add(contact)
     db.commit()
     db.refresh(contact)
@@ -341,7 +347,7 @@ def create_contact(payload: RecruiterContactCreate, db: Session = Depends(get_db
 
 @router.get("/contacts", response_model=list[RecruiterContactRead])
 def list_contacts(company_name: str | None = None, db: Session = Depends(get_db)):
-    query = select(RecruiterContact).order_by(RecruiterContact.created_at.desc())
+    query = select(RecruiterContact).where(RecruiterContact.owner_id == current_user_id()).order_by(RecruiterContact.created_at.desc())
     if company_name:
         query = query.where(func.lower(RecruiterContact.company_name) == company_name.lower())
     return list(db.scalars(query.limit(200)))
@@ -349,7 +355,7 @@ def list_contacts(company_name: str | None = None, db: Session = Depends(get_db)
 
 @router.patch("/contacts/{contact_id}/verification", response_model=RecruiterContactRead)
 def verify_contact(contact_id: int, payload: ContactVerification, db: Session = Depends(get_db)):
-    contact = db.get(RecruiterContact, contact_id)
+    contact = db.scalar(select(RecruiterContact).where(RecruiterContact.id == contact_id, RecruiterContact.owner_id == current_user_id()))
     if contact is None:
         raise HTTPException(status_code=404, detail="Contact not found.")
     if payload.verified and not contact.public_email:
@@ -365,17 +371,18 @@ async def create_email_draft(job_id: int, payload: EmailDraftRequest, db: Sessio
     job = db.get(JobListing, job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found.")
-    profile = ensure_default_profile(db)
+    owner_id = current_user_id()
+    profile = ensure_default_profile(db, owner_id)
     research = db.scalar(
         select(CompanyResearch)
-        .where(func.lower(CompanyResearch.company_name) == job.company_name.lower())
+        .where(CompanyResearch.owner_id == owner_id, func.lower(CompanyResearch.company_name) == job.company_name.lower())
         .order_by(CompanyResearch.created_at.desc())
     )
     if research is None:
         raise HTTPException(status_code=409, detail="Add source-backed company research before generating an email.")
     contact = None
     if payload.contact_id is not None:
-        contact = db.get(RecruiterContact, payload.contact_id)
+        contact = db.scalar(select(RecruiterContact).where(RecruiterContact.id == payload.contact_id, RecruiterContact.owner_id == owner_id))
         if contact is None or contact.company_name.lower() != job.company_name.lower():
             raise HTTPException(status_code=404, detail="Matching company contact not found.")
     try:
@@ -387,7 +394,7 @@ async def create_email_draft(job_id: int, payload: EmailDraftRequest, db: Sessio
     except (ValueError, KeyError, TypeError) as exc:
         raise HTTPException(status_code=502, detail="Email generation returned an invalid response.") from exc
     draft = EmailDraft(
-        job_id=job.id, contact_id=contact.id if contact else None,
+        owner_id=owner_id, job_id=job.id, contact_id=contact.id if contact else None,
         recipient=contact.public_email if contact and contact.verified else None,
         subject=subject, body=body, status="Draft", resume_attachment_required=True,
     )
@@ -399,12 +406,12 @@ async def create_email_draft(job_id: int, payload: EmailDraftRequest, db: Sessio
 
 @router.get("/email-drafts", response_model=list[EmailDraftRead])
 def list_email_drafts(db: Session = Depends(get_db)):
-    return list(db.scalars(select(EmailDraft).order_by(EmailDraft.created_at.desc()).limit(200)))
+    return list(db.scalars(select(EmailDraft).where(EmailDraft.owner_id == current_user_id()).order_by(EmailDraft.created_at.desc()).limit(200)))
 
 
 @router.put("/email-drafts/{draft_id}", response_model=EmailDraftRead)
 def update_email_draft(draft_id: int, payload: EmailDraftUpdate, db: Session = Depends(get_db)):
-    draft = db.get(EmailDraft, draft_id)
+    draft = db.scalar(select(EmailDraft).where(EmailDraft.id == draft_id, EmailDraft.owner_id == current_user_id()))
     if draft is None:
         raise HTTPException(status_code=404, detail="Email draft not found.")
     if draft.status != "Draft":
@@ -418,14 +425,14 @@ def update_email_draft(draft_id: int, payload: EmailDraftUpdate, db: Session = D
 
 @router.post("/email-drafts/{draft_id}/approve", response_model=EmailDraftRead)
 def approve_email_draft(draft_id: int, db: Session = Depends(get_db)):
-    draft = db.get(EmailDraft, draft_id)
+    draft = db.scalar(select(EmailDraft).where(EmailDraft.id == draft_id, EmailDraft.owner_id == current_user_id()))
     if draft is None:
         raise HTTPException(status_code=404, detail="Email draft not found.")
     if draft.status != "Draft":
         raise HTTPException(status_code=409, detail="Only a draft can be approved.")
     if draft.contact_id is None:
         raise HTTPException(status_code=409, detail="Add and verify a recruiter email before approval.")
-    contact = db.get(RecruiterContact, draft.contact_id)
+    contact = db.scalar(select(RecruiterContact).where(RecruiterContact.id == draft.contact_id, RecruiterContact.owner_id == current_user_id()))
     if contact is None or not contact.verified or not contact.public_email:
         raise HTTPException(status_code=409, detail="The recipient email is not verified.")
     draft.recipient = contact.public_email
@@ -438,7 +445,7 @@ def approve_email_draft(draft_id: int, db: Session = Depends(get_db)):
 
 @router.get("/applications", response_model=list[ApplicationRead])
 def list_applications(db: Session = Depends(get_db)):
-    return list(db.scalars(select(Application).order_by(Application.created_at.desc())))
+    return list(db.scalars(select(Application).where(Application.owner_id == current_user_id()).order_by(Application.created_at.desc())))
 
 
 @router.post("/applications", response_model=ApplicationRead, status_code=201)
@@ -447,7 +454,7 @@ def create_application(payload: ApplicationCreate, db: Session = Depends(get_db)
         raise HTTPException(status_code=422, detail="Unsupported application status.")
     if db.get(JobListing, payload.job_id) is None:
         raise HTTPException(status_code=404, detail="Job not found.")
-    application = Application(**payload.model_dump())
+    application = Application(owner_id=current_user_id(), **payload.model_dump())
     db.add(application)
     try:
         db.flush()
@@ -465,7 +472,7 @@ def create_application(payload: ApplicationCreate, db: Session = Depends(get_db)
 
 @router.patch("/applications/{application_id}", response_model=ApplicationRead)
 def update_application(application_id: int, payload: ApplicationUpdate, db: Session = Depends(get_db)):
-    application = db.get(Application, application_id)
+    application = db.scalar(select(Application).where(Application.id == application_id, Application.owner_id == current_user_id()))
     if application is None:
         raise HTTPException(status_code=404, detail="Application not found.")
     changes: dict[str, Any] = payload.model_dump(exclude_unset=True)
@@ -486,7 +493,7 @@ def update_application(application_id: int, payload: ApplicationUpdate, db: Sess
 
 @router.get("/applications/{application_id}/events", response_model=list[ApplicationEventRead])
 def application_events(application_id: int, db: Session = Depends(get_db)):
-    if db.get(Application, application_id) is None:
+    if db.scalar(select(Application.id).where(Application.id == application_id, Application.owner_id == current_user_id())) is None:
         raise HTTPException(status_code=404, detail="Application not found.")
     query = select(ApplicationEvent).where(
         ApplicationEvent.application_id == application_id
@@ -496,7 +503,7 @@ def application_events(application_id: int, db: Session = Depends(get_db)):
 
 @router.post("/applications/{application_id}/follow-ups", response_model=FollowUpRead, status_code=201)
 def create_follow_up(application_id: int, payload: FollowUpCreate, db: Session = Depends(get_db)):
-    application = db.get(Application, application_id)
+    application = db.scalar(select(Application).where(Application.id == application_id, Application.owner_id == current_user_id()))
     if application is None:
         raise HTTPException(status_code=404, detail="Application not found.")
     if payload.due_at.tzinfo is None:
@@ -511,7 +518,7 @@ def create_follow_up(application_id: int, payload: FollowUpCreate, db: Session =
 
 @router.get("/applications/{application_id}/follow-ups", response_model=list[FollowUpRead])
 def list_follow_ups(application_id: int, db: Session = Depends(get_db)):
-    if db.get(Application, application_id) is None:
+    if db.scalar(select(Application.id).where(Application.id == application_id, Application.owner_id == current_user_id())) is None:
         raise HTTPException(status_code=404, detail="Application not found.")
     query = select(FollowUp).where(
         FollowUp.application_id == application_id
@@ -521,7 +528,7 @@ def list_follow_ups(application_id: int, db: Session = Depends(get_db)):
 
 @router.post("/follow-ups/{follow_up_id}/complete", response_model=FollowUpRead)
 def complete_follow_up(follow_up_id: int, db: Session = Depends(get_db)):
-    follow_up = db.get(FollowUp, follow_up_id)
+    follow_up = db.scalar(select(FollowUp).join(Application).where(FollowUp.id == follow_up_id, Application.owner_id == current_user_id()))
     if follow_up is None:
         raise HTTPException(status_code=404, detail="Follow-up not found.")
     follow_up.completed = True
