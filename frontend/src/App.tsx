@@ -64,7 +64,7 @@ export default function App() {
       setAccount(null);
       setConsentRequired(false);
       if (!nextUser) {
-        setProfile(null); setJobs([]); setApplications([]); setDrafts([]);
+        setProfile(null); setJobs([]); setApplications([]); setDrafts([]); setError(""); setNotice("");
         setLoading(false); setAuthReady(true);
         return;
       }
@@ -196,13 +196,17 @@ export default function App() {
   if (!user || !user.emailVerified || !account) {
     return <AuthGate user={user} ready={authReady} error={error} onRefresh={async () => {
       if (!auth?.currentUser) return;
-      setApiAccessToken(await auth.currentUser.getIdToken(true));
-      const current = await api.accountMe();
-      setAccount(current);
-      const requiresConsent = current.required_terms_version !== "draft" &&
-        (!current.terms_accepted || !current.privacy_accepted);
-      setConsentRequired(requiresConsent);
-      if (!requiresConsent) await refresh();
+      setError("");
+      try {
+        setApiAccessToken(await auth.currentUser.getIdToken(true));
+        const current = await api.accountMe();
+        if (current.status !== "active") throw new Error("This account is not active. Contact support.");
+        setAccount(current);
+        const requiresConsent = current.required_terms_version !== "draft" &&
+          (!current.terms_accepted || !current.privacy_accepted);
+        setConsentRequired(requiresConsent);
+        if (!requiresConsent) await refresh();
+      } catch (e) { setError(e instanceof Error ? e.message : "Could not open your account."); }
     }} />;
   }
   if (consentRequired && account) {
