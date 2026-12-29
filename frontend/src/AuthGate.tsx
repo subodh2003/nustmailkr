@@ -19,6 +19,7 @@ export default function AuthGate({ user, ready, error, onRefresh }: Props) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [accepted, setAccepted] = useState(false);
+  const [adultConfirmed, setAdultConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [formError, setFormError] = useState("");
@@ -33,7 +34,7 @@ export default function AuthGate({ user, ready, error, onRefresh }: Props) {
       if (!auth) throw new Error("Firebase Authentication is not configured.");
       if (mode === "signup") {
         if (!legalReady) throw new Error("Registration is disabled until the final Terms and Privacy Policy are published.");
-        if (!accepted) throw new Error("Please review and accept the Terms of Service and Privacy Policy.");
+        if (!accepted || !adultConfirmed) throw new Error("Confirm that you are at least 18 and accept the Terms and Privacy Policy.");
         const credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
         await sendEmailVerification(credential.user);
         setMessage("Verification email sent. Verify your address, then return here and refresh verification status.");
@@ -74,6 +75,13 @@ export default function AuthGate({ user, ready, error, onRefresh }: Props) {
     <button className="text-btn" onClick={() => void signOut(auth!)}>Sign out</button>
   </section></div>;
 
+  if (user && user.emailVerified && error) return <div className="login-shell"><section className="panel login-panel">
+    <div className="brand"><div className="brand-mark">N</div><div><b>NustMail</b><small>ACCOUNT ACCESS</small></div></div>
+    <h1>Could not open your account</h1><div className="alert alert-error">{error}</div>
+    <button className="btn btn-primary" onClick={() => void onRefresh()} disabled={busy}>Retry</button>
+    <button className="text-btn" onClick={() => void signOut(auth!)}>Sign out</button>
+  </section></div>;
+
   if (user && user.emailVerified) return null;
 
   return <div className="login-shell"><form className="panel login-panel" onSubmit={submit}>
@@ -84,12 +92,15 @@ export default function AuthGate({ user, ready, error, onRefresh }: Props) {
     <label>Email address<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label>
     {mode !== "reset" && <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} autoComplete={mode === "signup" ? "new-password" : "current-password"} required /></label>}
     {mode === "signup" && <>
+      <label className="consent-check"><input type="checkbox" checked={adultConfirmed} onChange={(e) => setAdultConfirmed(e.target.checked)} />
+        <span>I confirm that I am at least 18 years old.</span>
+      </label>
       <label className="consent-check"><input type="checkbox" checked={accepted} disabled={!legalReady} onChange={(e) => setAccepted(e.target.checked)} />
         <span>I have read and agree to the <a href="/legal/terms-of-service.html" target="_blank" rel="noreferrer">Terms of Service</a> and <a href="/legal/privacy-policy.html" target="_blank" rel="noreferrer">Privacy Policy</a>.</span>
       </label>
       {!legalReady && <div className="draft-warning">Account creation is disabled until the final legal documents and versions are configured. No draft policy will be treated as user consent.</div>}
     </>}
-    <button className="btn btn-primary" type="submit" disabled={busy || (mode === "signup" && (!legalReady || !accepted))}>{busy ? "Please wait…" : mode === "signup" ? "Create account" : mode === "reset" ? "Send reset link" : "Sign in"}</button>
+    <button className="btn btn-primary" type="submit" disabled={busy || (mode === "signup" && (!legalReady || !accepted || !adultConfirmed))}>{busy ? "Please wait…" : mode === "signup" ? "Create account" : mode === "reset" ? "Send reset link" : "Sign in"}</button>
     <div className="auth-links">
       {mode !== "signin" && <button type="button" className="text-btn" onClick={() => { setMode("signin"); setFormError(""); setMessage(""); }}>Back to sign in</button>}
       {mode === "signin" && <><button type="button" className="text-btn" onClick={() => setMode("signup")}>Create account</button><button type="button" className="text-btn" onClick={() => setMode("reset")}>Forgot password?</button></>}
