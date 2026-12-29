@@ -1,5 +1,5 @@
 import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
-import { api, setApiAccessToken, Application, Contact, EmailDraft, GmailStatus, Job, MatchRow, Profile, Research } from "./api";
+import { api, setApiAccessToken, Application, Contact, EmailDraft, GmailStatus, Job, MatchRow, Profile, Research, SourceBoard } from "./api";
 
 type Page = "Overview" | "Discover Jobs" | "Shortlisted" | "Company Research" | "Recruiter Contacts" | "Email Drafts" | "Applications" | "Settings";
 const pages: Page[] = ["Overview", "Discover Jobs", "Shortlisted", "Company Research", "Recruiter Contacts", "Email Drafts", "Applications", "Settings"];
@@ -17,6 +17,7 @@ export default function App() {
   const [page, setPage] = useState<Page>("Overview");
   const [profile, setProfile] = useState<Profile | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [sourceBoards, setSourceBoards] = useState<SourceBoard[]>([]);
   const [matches, setMatches] = useState<MatchRow[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
   const [research, setResearch] = useState<Research[]>([]);
@@ -35,10 +36,10 @@ export default function App() {
   async function refresh() {
     setLoading(true); setError("");
     try {
-      const [p, j, m, a, r, c, d, g] = await Promise.all([
-        api.profile(), api.jobs(), api.matches(), api.applications(), api.research(), api.contacts(), api.drafts(), api.gmailStatus(),
+      const [p, j, s, m, a, r, c, d, g] = await Promise.all([
+        api.profile(), api.jobs(), api.sources(), api.matches(), api.applications(), api.research(), api.contacts(), api.drafts(), api.gmailStatus(),
       ]);
-      setProfile(p); setJobs(j); setMatches(m); setApplications(a); setResearch(r); setContacts(c); setDrafts(d); setGmail(g);
+      setProfile(p); setJobs(j); setSourceBoards(s); setMatches(m); setApplications(a); setResearch(r); setContacts(c); setDrafts(d); setGmail(g);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load the workspace.");
     } finally { setLoading(false); }
@@ -78,6 +79,32 @@ export default function App() {
       setBoard(""); setCompanyLabel("");
     } catch (e) { setError(e instanceof Error ? e.message : "Import failed."); }
     finally { setBusy(false); }
+  }
+  async function registerBoard() {
+    if (!board.trim()) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await api.registerSource({
+        kind: source, board_key: board.trim(),
+        company_name: companyLabel.trim() || board.trim(), enabled: true,
+      });
+      await refresh();
+      setNotice("Job board saved for daily GitHub Actions refresh.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not save job board."); }
+    finally { setBusy(false); }
+  }
+  async function refreshBoards() {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await api.refreshSources();
+      await refresh();
+      setNotice("Daily refresh complete: " + result.refreshed + " boards refreshed; " + result.failed + " failed.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not refresh saved job boards."); }
+    finally { setBusy(false); }
+  }
+  async function toggleBoard(id: number, enabled: boolean) {
+    try { await api.updateSource(id, enabled); await refresh(); }
+    catch (e) { setError(e instanceof Error ? e.message : "Could not update board."); }
   }
   async function apply(jobId: number) {
     setError(""); setNotice("");
@@ -160,8 +187,15 @@ export default function App() {
           {page === "Discover Jobs" && <section className="stack">
             <form className="panel ingest-panel" onSubmit={ingest}>
               <div><h2>Import a company job board</h2><p>Fetch current public listings from Greenhouse, Lever or Ashby.</p></div>
-              <div className="ingest-fields"><select value={source} onChange={(e) => setSource(e.target.value)}><option value="greenhouse">Greenhouse</option><option value="lever">Lever</option><option value="ashby">Ashby</option></select><input value={board} onChange={(e) => setBoard(e.target.value)} placeholder="Board slug" required /><input value={companyLabel} onChange={(e) => setCompanyLabel(e.target.value)} placeholder="Company display name (optional)" /><button className="btn btn-primary" disabled={busy}>{busy ? "Importing…" : "Import jobs"}</button></div>
+              <div className="ingest-fields"><select value={source} onChange={(e) => setSource(e.target.value)}><option value="greenhouse">Greenhouse</option><option value="lever">Lever</option><option value="ashby">Ashby</option></select><input value={board} onChange={(e) => setBoard(e.target.value)} placeholder="Board slug" required /><input value={companyLabel} onChange={(e) => setCompanyLabel(e.target.value)} placeholder="Company display name (optional)" /><div className="ingest-actions"><button type="button" className="btn btn-secondary" disabled={busy || !board.trim()} onClick={() => void registerBoard()}>Save board</button><button className="btn btn-primary" disabled={busy}>{busy ? "Importing…" : "Import now"}</button></div></div>
             </form>
+            <div className="panel source-board-panel">
+              <div className="panel-head"><div><h2>Saved job boards</h2><p>{sourceBoards.length} configured · GitHub Actions can refresh enabled boards every day at 9:00 AM IST.</p></div><button className="btn btn-secondary" disabled={busy || !sourceBoards.some((item) => item.enabled)} onClick={() => void refreshBoards()}>{busy ? "Refreshing…" : "Refresh saved boards"}</button></div>
+              {sourceBoards.length ? <div className="source-board-list">{sourceBoards.map((item) => <div className="source-board-row" key={item.id}>
+                <div><b>{item.company_name}</b><span>{item.kind} · {item.board_key} · {item.last_fetched_at ? "Last refreshed " + new Date(item.last_fetched_at).toLocaleString() : "Not refreshed yet"}</span></div>
+                <div className="source-board-actions"><Status value={item.enabled ? "Enabled" : "Paused"} /><button className="small-btn" onClick={() => void toggleBoard(item.id, !item.enabled)}>{item.enabled ? "Pause" : "Enable"}</button></div>
+              </div>)}</div> : <p className="source-empty">Save a board above to include it in the daily refresh.</p>}
+            </div>
             <div className="panel table-panel"><div className="panel-head"><div><h2>Discovered listings</h2><p>{jobs.length} stored jobs · source refreshes mark missing listings inactive</p></div><input className="search-input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search title or company…" /></div><JobTable jobs={visibleJobs} matches={matches} applications={applications} onApply={apply} /></div>
           </section>}
           {page === "Shortlisted" && <section className="stack">
