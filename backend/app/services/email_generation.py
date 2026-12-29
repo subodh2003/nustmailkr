@@ -98,9 +98,6 @@ def generate_personalized_email(
 
     skills = [str(skill).strip() for skill in (profile.skills or [])[:6] if str(skill).strip()]
     skill_text = "My relevant skills include " + ", ".join(skills) + "." if skills else ""
-    fit_parts = [part for part in (company_context, work_text, project_text, skill_text) if part]
-    relevance = " ".join(fit_parts)
-
     compensation = job.stipend_monthly_inr if job.stipend_monthly_inr is not None else job.salary_min_monthly_inr
     compensation_note = ""
     if compensation is None:
