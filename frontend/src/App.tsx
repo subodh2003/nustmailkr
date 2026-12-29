@@ -168,6 +168,17 @@ export default function App() {
     catch (e) { setError(e instanceof Error ? e.message : "Gmail reply sync failed."); }
     finally { setBusy(false); }
   }
+  async function disconnectGmail() {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await api.disconnectGmail();
+      await refresh();
+      setNotice(result.google_access_revoked
+        ? "Gmail disconnected and Google access revoked."
+        : "Gmail disconnected from NustMail. Google could not confirm revocation; revoke NustMail manually in your Google Account connections.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not disconnect Gmail."); }
+    finally { setBusy(false); }
+  }
   async function uploadResume(id: number, file: File) {
     await api.uploadResume(id, file); await refresh(); setNotice("Resume PDF attached to the draft.");
   }
@@ -273,7 +284,7 @@ export default function App() {
           {page === "Settings" && profile && <section className="stack">
             {usage && <UsageSettings usage={usage} />}
             <AccountSettings email={user.email ?? ""} onDeleted={() => { setApiAccessToken(null); if (auth) void signOut(auth); }} />
-            <GmailSettings gmail={gmail} busy={busy} onConnect={connectGmail} onSync={syncReplies} />
+            <GmailSettings gmail={gmail} busy={busy} onConnect={connectGmail} onSync={syncReplies} onDisconnect={disconnectGmail} />
             <ProfileSettings profile={profile} onSave={async (values) => {
               setBusy(true);
               try { const p = await api.updateProfile(values); setProfile(p); setNotice("Candidate profile saved."); }
@@ -494,8 +505,8 @@ function DraftCard({ draft, job, recipient, contactVerified, gmailConnected, onS
   </article>;
 }
 
-function GmailSettings({ gmail, busy, onConnect, onSync }: {
-  gmail: GmailStatus | null; busy: boolean; onConnect: () => void; onSync: () => void;
+function GmailSettings({ gmail, busy, onConnect, onSync, onDisconnect }: {
+  gmail: GmailStatus | null; busy: boolean; onConnect: () => void; onSync: () => void; onDisconnect: () => void;
 }) {
   const accounts = gmail?.connected_accounts ?? [];
   return <div className="panel gmail-settings">
@@ -504,7 +515,12 @@ function GmailSettings({ gmail, busy, onConnect, onSync }: {
     {accounts.map((email) => <div className="preference-item" key={email}><span>Connected account</span><b>{email}</b></div>)}
     <div className="gmail-actions">
       {gmail?.configured && accounts.length === 0 && <button className="btn btn-primary" disabled={busy} onClick={onConnect}>Connect Gmail with Google OAuth</button>}
-      {accounts.length > 0 && <button className="btn btn-secondary" disabled={busy} onClick={onSync}>Sync Gmail replies</button>}
+      {accounts.length > 0 && <>
+        <button className="btn btn-secondary" disabled={busy} onClick={onSync}>Sync Gmail replies</button>
+        <button className="btn btn-danger" disabled={busy} onClick={() => {
+          if (window.confirm("Disconnect Gmail from NustMail? Stored Gmail tokens will be removed.")) onDisconnect();
+        }}>Disconnect Gmail</button>
+      </>}
     </div>
     <p className="settings-note">Tokens are encrypted at rest. Sending is available only for drafts you explicitly approve and requires a PDF resume.</p>
   </div>;
@@ -574,8 +590,10 @@ function UsageSettings({ usage }: { usage: AccountUsage }) {
     <div className="panel-head"><div><h2>Free account usage</h2><p>No payment method, paid fallback or automatic charges.</p></div><span className="count-pill">FREE</span></div>
     <div className="usage-grid">
       <div><b>Active applications</b><strong>{usage.active_applications} / {usage.active_application_limit}</strong><small>{usage.active_applications_remaining} remaining · closed/rejected records stay in history but do not count.</small></div>
+      <div><b>Saved job boards</b><strong>{usage.saved_job_boards} / {usage.saved_job_board_limit}</strong><small>{usage.saved_job_boards_remaining} remaining for this account.</small></div>
       <div><b>Email sends</b><strong>{usage.email_sends_limit > 0 ? `${usage.email_sends_today} / ${usage.email_sends_limit}` : "Disabled"}</strong><small>{usage.email_sends_limit > 0 ? `${usage.email_sends_remaining} remaining today` : "A daily free limit must be configured before sending is enabled."}</small></div>
       <div><b>Resume storage</b><strong>{(usage.resume_storage_used_bytes / (1024 * 1024)).toFixed(1)} / {(usage.resume_storage_limit_bytes / (1024 * 1024)).toFixed(0)} MiB</strong><small>{(usage.resume_storage_remaining_bytes / (1024 * 1024)).toFixed(1)} MiB remaining across all draft attachments.</small></div>
+      <div><b>Cloud AI drafts</b><strong>{usage.ai_generation_enabled ? String(usage.ai_drafts_today) + " / " + String(usage.ai_drafts_limit) : "Unavailable"}</strong><small>{usage.ai_generation_enabled ? String(Math.max(0, usage.ai_drafts_limit - usage.ai_drafts_today)) + " remaining today" : "No free hosted AI provider is enabled. Free template drafts remain available."}</small></div>
       <div><b>AI generation</b><strong>Unavailable</strong><small>Cloud AI is off until a free provider and both account/global quotas are verified.</small></div>
     </div>
     <p className="usage-note">Template-based email drafts remain available at no API cost. If a configured limit is reached, that feature stops instead of switching to a paid service.</p>
