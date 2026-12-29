@@ -52,6 +52,8 @@ Do not paste secrets in chat or commit them. Set them in provider dashboards. Pr
 
 ## Legal documents and India launch gate
 
+See [the internal India launch compliance review](docs/legal/india-launch-compliance-review.md) for the current statutory checks, pending classification questions and launch blockers.
+
 The documents under docs/legal/ and frontend/public/legal/ are working drafts, not legal advice or effective policies. Public-facing drafts use the NustMail service identity and do not publish the individual operator's personal name or residential address. The proposed support/privacy mailbox is nustmail.support@gmail.com; it must be created, secured and monitored before launch.
 
 Do not treat a brand name and email address as a substitute for any mandatory disclosure. Before public launch, obtain Indian-law review of whether the actual service falls within the Consumer Protection (E-Commerce) Rules, 2020 (including the 2026 amendment effective 1 January 2027), the IT Act / SPDI Rules during the DPDP transition, or the IT Intermediary Rules. If a rule applies and requires a legal name, principal geographic address, named grievance officer or other particulars, meet it through a lawful operating arrangement before launch. Never invent an address, officer or entity. Do not expose the operator's home address as a workaround.
