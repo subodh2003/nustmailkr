@@ -51,7 +51,7 @@ export default function AccountSettings({ email, onDeleted }: Props) {
       <button className="btn btn-secondary" disabled={busy} onClick={() => void exportData()}>{busy ? "Please wait…" : "Export my data"}</button>
     </div>
     <div className="account-actions danger-row">
-      <div><b>Delete account and data</b><small>Permanently removes your profile, applications, notes, contacts, email drafts, resume files and stored Gmail tokens.</small></div>
+      <div><b>Delete account and data</b><small>Permanently removes your profile, applications, notes, contacts, email drafts, resume files and stored Gmail tokens. Gmail access is revoked with Google first; deletion pauses if revocation cannot be confirmed.</small></div>
       <button className="btn btn-danger" disabled={busy} onClick={() => { setShowDelete((value) => !value); setError(""); }}>{showDelete ? "Cancel" : "Delete account"}</button>
     </div>
     {showDelete && <div className="delete-confirm">
