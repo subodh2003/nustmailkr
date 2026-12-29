@@ -7,7 +7,7 @@ export function setApiAccessToken(token: string | null) {
 
 export type Profile = {
   id: number; full_name: string; email: string; phone: string; location: string; availability: string;
-  total_experience_years: number; work_experience: Array<Record<string, unknown>>;
+  total_experience_years: number | null; work_experience: Array<Record<string, unknown>>;
   education: Array<Record<string, unknown>>; skills: string[]; projects: Array<Record<string, unknown>>;
   github_url: string; linkedin_url: string; preferences: Record<string, unknown>;
 };

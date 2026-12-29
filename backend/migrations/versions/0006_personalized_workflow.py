@@ -18,7 +18,7 @@ def upgrade() -> None:
     if "phone" not in profile_columns:
         op.add_column("candidate_profiles", sa.Column("phone", sa.String(length=40), nullable=False, server_default=""))
     if "total_experience_years" not in profile_columns:
-        op.add_column("candidate_profiles", sa.Column("total_experience_years", sa.Float(), nullable=False, server_default="0"))
+        op.add_column("candidate_profiles", sa.Column("total_experience_years", sa.Float(), nullable=True))
     if "work_experience" not in profile_columns:
         op.add_column("candidate_profiles", sa.Column("work_experience", sa.JSON(), nullable=False, server_default="[]"))
 

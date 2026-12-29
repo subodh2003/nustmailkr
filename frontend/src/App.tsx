@@ -159,10 +159,10 @@ export default function App() {
     try { await api.createApplication(jobId); await refresh(); setNotice("Added to your application tracker."); }
     catch (e) { setError(e instanceof Error ? e.message : "Could not create application."); }
   }
-  async function shortlist(jobId: number) {
+  async function shortlist(jobId: number, status: "Shortlisted" | "Under Review") {
     setError(""); setNotice("");
-    try { await api.createApplication(jobId, "Shortlisted"); await refresh(); setNotice("Added to your shortlist. No email was created or sent."); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not shortlist this opening."); }
+    try { await api.createApplication(jobId, status); await refresh(); setNotice(status === "Shortlisted" ? "Added to your shortlist. No email was created or sent." : "Added to your review queue. Verify the unclear details before proceeding."); }
+    catch (e) { setError(e instanceof Error ? e.message : "Could not add this opening to your queue."); }
   }
   async function updateStatus(id: number, status: string) {
     try { await api.updateApplication(id, status); await refresh(); }
@@ -345,14 +345,14 @@ function JobTable({ jobs, matches, applications, onApply }: { jobs: Job[]; match
   })}</tbody></table></div> : <Empty title="No jobs found" detail="Import a Greenhouse, Lever or Ashby board to discover listings." />;
 }
 
-function MatchList({ rows, applications, onShortlist }: { rows: MatchRow[]; applications: Application[]; onShortlist: (id: number) => void }) {
+function MatchList({ rows, applications, onShortlist }: { rows: MatchRow[]; applications: Application[]; onShortlist: (id: number, status: "Shortlisted" | "Under Review") => void }) {
   const tracked = new Set(applications.map((a) => a.job_id));
   return rows.length ? <div className="match-grid">{rows.map(({ job, match }) => <article className="match-card" key={job.id}>
     <div className="match-top"><div className="company-avatar large">{job.company_name.slice(0, 1).toUpperCase()}</div><div className="match-score">{match.score}<small>/100</small></div></div>
     <h3>{job.title}</h3><p className="company-line">{job.company_name} · {job.location}</p>
     <div className="tag-row">{job.required_skills.slice(0, 4).map((s) => <span className="tag" key={s}>{s}</span>)}</div>
     <div className="reason-list">{match.reasons.slice(0, 3).map((r) => <span key={r}>• {r}</span>)}</div>
-    <div className="match-actions"><a href={job.source_url} target="_blank" rel="noreferrer">View source ↗</a>{tracked.has(job.id) ? <Status value="Tracked" /> : <button className="small-btn" onClick={() => onShortlist(job.id)}>Shortlist</button>}</div>
+    <div className="match-actions"><a href={job.source_url} target="_blank" rel="noreferrer">View source ↗</a>{tracked.has(job.id) ? <Status value="Tracked" /> : <button className="small-btn" onClick={() => onShortlist(job.id, match.status === "eligible" ? "Shortlisted" : "Under Review")}>{match.status === "eligible" ? "Shortlist" : "Review later"}</button>}</div>
   </article>)}</div> : <div className="panel"><Empty title="Nothing to review here" detail="Import jobs and evaluate them to populate this section." /></div>;
 }
 
@@ -545,7 +545,7 @@ function ProfileSettings({ profile, onSave, busy }: { profile: Profile; onSave: 
   const [phone, setPhone] = useState(profile.phone || "");
   const [location, setLocation] = useState(profile.location);
   const [availability, setAvailability] = useState(profile.availability);
-  const [experienceYears, setExperienceYears] = useState(String(profile.total_experience_years ?? 0));
+  const [experienceYears, setExperienceYears] = useState(profile.total_experience_years == null ? "" : String(profile.total_experience_years));
   const [skills, setSkills] = useState(profile.skills.join(", "));
   const [github, setGithub] = useState(profile.github_url);
   const [linkedin, setLinkedin] = useState(profile.linkedin_url);
@@ -581,7 +581,8 @@ function ProfileSettings({ profile, onSave, busy }: { profile: Profile; onSave: 
       if (![parsedEducation, parsedWork, parsedProjects, parsedResumeProfiles].every(Array.isArray)) {
         throw new Error("Education, work history, projects and resume profiles must be JSON arrays.");
       }
-      if (![experienceYears, puneMinimum, otherMinimum, maxAge, maxBondMonths, maxBondPenalty].every((value) => Number.isFinite(Number(value)) && Number(value) >= 0)) {
+      if ([puneMinimum, otherMinimum, maxAge, maxBondMonths, maxBondPenalty].some((value) => !Number.isFinite(Number(value)) || Number(value) < 0) ||
+          (experienceYears.trim() && (!Number.isFinite(Number(experienceYears)) || Number(experienceYears) < 0))) {
         throw new Error("Experience, salary, posting age and bond limits must be non-negative numbers.");
       }
       const nextPreferences = {
@@ -603,7 +604,7 @@ function ProfileSettings({ profile, onSave, busy }: { profile: Profile; onSave: 
       };
       void onSave({
         full_name: name, email, phone, location, availability,
-        total_experience_years: Number(experienceYears),
+        total_experience_years: experienceYears.trim() ? Number(experienceYears) : null,
         skills: split(skills), github_url: github, linkedin_url: linkedin,
         education: parsedEducation, work_experience: parsedWork, projects: parsedProjects,
         preferences: nextPreferences,

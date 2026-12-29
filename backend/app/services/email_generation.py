@@ -83,9 +83,22 @@ def generate_personalized_email(
             descriptions.append(f"{name}{tech}{detail}")
         project_text = "My most relevant project work includes " + " and ".join(descriptions) + "."
 
+    experience = [item for item in (profile.work_experience or []) if isinstance(item, dict)]
+    work_text = ""
+    if experience:
+        entries = []
+        for item in experience[:1]:
+            title = str(item.get("title") or item.get("role") or "").strip()
+            company = str(item.get("company") or item.get("employer") or "").strip()
+            stack = item.get("technologies") or item.get("tech_stack") or []
+            stack_text = ", ".join(str(value) for value in stack[:5]) if isinstance(stack, list) else str(stack)
+            if title or company:
+                entries.append("My experience includes " + " at ".join(value for value in (title, company) if value) + (f", working with {stack_text}" if stack_text else "") + ".")
+        work_text = " ".join(entries)
+
     skills = [str(skill).strip() for skill in (profile.skills or [])[:6] if str(skill).strip()]
     skill_text = "My relevant skills include " + ", ".join(skills) + "." if skills else ""
-    fit_parts = [part for part in (company_context, project_text, skill_text) if part]
+    fit_parts = [part for part in (company_context, work_text, project_text, skill_text) if part]
     relevance = " ".join(fit_parts)
 
     compensation = job.stipend_monthly_inr if job.stipend_monthly_inr is not None else job.salary_min_monthly_inr
@@ -107,7 +120,7 @@ def generate_personalized_email(
 
     paragraphs = [
         f"Hello {greeting},\n\n{intro}",
-        " ".join(part for part in (f"I was interested in your team's work: {company_context}" if company_context else "", project_text, skill_text) if part),
+        " ".join(part for part in (f"I was interested in your team's work: {company_context}" if company_context else "", work_text, project_text, skill_text) if part),
     ]
     closing = " ".join(part for part in (compensation_note, "I have attached my resume for your consideration.") if part)
     if links:

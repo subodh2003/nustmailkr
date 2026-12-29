@@ -197,6 +197,7 @@ def test_automatic_mode_shortlists_only_verified_eligible_jobs(client: TestClien
             "work_modes": ["onsite"],
             "minimum_monthly_inr": {"Pune": 15000},
             "max_posting_age_days": 14,
+            "allow_undisclosed_compensation": True,
             "allow_undisclosed_bond": True,
         },
     })
@@ -226,6 +227,9 @@ def test_automatic_mode_shortlists_only_verified_eligible_jobs(client: TestClien
     assert applications[0]["status"] == "Shortlisted"
     assert applications[0]["job"]["company_name"] == "Auto Product"
     assert client.get("/api/email-drafts", headers=headers).json() == []
+    rerun = client.post("/api/jobs/evaluate-all", headers=headers)
+    assert rerun.json()["created_shortlists"] == 0
+    assert len(client.get("/api/applications", headers=headers).json()) == 1
 
 
 def test_invalid_search_mode_is_rejected(client: TestClient):

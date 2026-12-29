@@ -78,7 +78,17 @@ def _eligible_education(profile: CandidateProfile, job: JobListing, required: st
         "bachelor": ("bachelor", "b.sc", "bsc", "b.e", "b.tech", "undergraduate"),
     }
     fields = [key for key in aliases if key in normalized]
-    if fields and not all(any(alias in candidate for alias in aliases[field]) for field in fields):
+    if not fields:
+        return 0, True, "The education requirement could not be interpreted from the available listing."
+    degree_levels = [key for key in ("master", "bachelor") if key in fields]
+    field_requirements = [key for key in fields if key not in {"master", "bachelor"}]
+    level_matches = not degree_levels or any(
+        any(alias in candidate for alias in aliases[level]) for level in degree_levels
+    )
+    field_matches = all(
+        any(alias in candidate for alias in aliases[field]) for field in field_requirements
+    )
+    if not level_matches or not field_matches:
         return 0, True, "The candidate's listed education does not clearly match the stated degree requirement."
     return 100, False, None
 
@@ -148,13 +158,18 @@ def evaluate_job(profile: CandidateProfile, job: JobListing) -> dict[str, Any]:
     required_experience = getattr(job, "min_experience_years", None)
     candidate_experience = getattr(profile, "total_experience_years", None)
     if required_experience is not None:
-        if max_experience is not None and required_experience > float(max_experience):
-            hard_reject = True
-            reasons.append(f"The listing requires {required_experience:g} years, above the candidate's configured experience limit.")
-        if candidate_experience is not None and candidate_experience < required_experience:
-            hard_reject = True
-            reasons.append(f"The candidate has {candidate_experience:g} years; the listing requires {required_experience:g}.")
-        experience_score = 100 if not hard_reject else 0
+        if candidate_experience is None:
+            unclear = True
+            experience_score = 0
+            reasons.append("Candidate experience is not provided; confirm experience eligibility.")
+        else:
+            if max_experience is not None and required_experience > float(max_experience):
+                hard_reject = True
+                reasons.append(f"The listing requires {required_experience:g} years, above the candidate's configured experience limit.")
+            if candidate_experience < required_experience:
+                hard_reject = True
+                reasons.append(f"The candidate has {candidate_experience:g} years; the listing requires {required_experience:g}.")
+            experience_score = 100 if not hard_reject else 0
     elif any(term in description for term in map(_norm, FRESHER_TERMS)):
         experience_score = 100
     else:

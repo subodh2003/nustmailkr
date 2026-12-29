@@ -36,7 +36,7 @@ class CandidateProfile(Base):
     location: Mapped[str] = mapped_column(String(160), default="")
     availability: Mapped[str] = mapped_column(String(80), default="")
     phone: Mapped[str] = mapped_column(String(40), default="")
-    total_experience_years: Mapped[float] = mapped_column(Float, default=0.0)
+    total_experience_years: Mapped[float | None] = mapped_column(Float, nullable=True, default=None)
     work_experience: Mapped[list] = mapped_column(JSON, default=list)
     education: Mapped[list] = mapped_column(JSON, default=list)
     skills: Mapped[list] = mapped_column(JSON, default=list)

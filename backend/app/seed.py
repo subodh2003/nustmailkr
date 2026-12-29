@@ -10,7 +10,7 @@ DEFAULT_PROFILE = {
     "phone": "",
     "location": "",
     "availability": "",
-    "total_experience_years": 0.0,
+    "total_experience_years": None,
     "work_experience": [],
     "education": [],
     "skills": [],

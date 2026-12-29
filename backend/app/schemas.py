@@ -28,7 +28,7 @@ class ProfileRead(BaseModel):
     phone: str
     location: str
     availability: str
-    total_experience_years: float
+    total_experience_years: float | None
     work_experience: list[dict[str, Any]]
     education: list[dict[str, Any]]
     skills: list[str]
