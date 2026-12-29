@@ -695,6 +695,9 @@ def create_application(payload: ApplicationCreate, db: Session = Depends(get_db)
     if payload.status not in ALLOWED_STATUSES:
         raise HTTPException(status_code=422, detail="Unsupported application status.")
     owner_id = current_user_id()
+    account = db.scalar(select(UserAccount).where(UserAccount.uid == owner_id).with_for_update())
+    if account is None or account.status != "active":
+        raise HTTPException(status_code=403, detail="An active account is required.")
     active_limit = max(0, settings.free_active_application_limit)
     if payload.status not in {"Rejected", "Closed"} and active_limit == 0:
         raise HTTPException(status_code=503, detail="Application tracking is paused for this plan.")
@@ -723,7 +726,11 @@ def create_application(payload: ApplicationCreate, db: Session = Depends(get_db)
 
 @router.patch("/applications/{application_id}", response_model=ApplicationRead)
 def update_application(application_id: int, payload: ApplicationUpdate, db: Session = Depends(get_db)):
-    application = db.scalar(select(Application).where(Application.id == application_id, Application.owner_id == current_user_id()))
+    owner_id = current_user_id()
+    account = db.scalar(select(UserAccount).where(UserAccount.uid == owner_id).with_for_update())
+    if account is None or account.status != "active":
+        raise HTTPException(status_code=403, detail="An active account is required.")
+    application = db.scalar(select(Application).where(Application.id == application_id, Application.owner_id == owner_id))
     if application is None:
         raise HTTPException(status_code=404, detail="Application not found.")
     changes: dict[str, Any] = payload.model_dump(exclude_unset=True)
@@ -734,7 +741,7 @@ def update_application(application_id: int, payload: ApplicationUpdate, db: Sess
     active_limit = max(0, settings.free_active_application_limit)
     if previous_status in {"Rejected", "Closed"} and new_status not in {"Rejected", "Closed"}:
         active_count = db.scalar(select(func.count(Application.id)).where(
-            Application.owner_id == current_user_id(),
+            Application.owner_id == owner_id,
             Application.status.notin_(["Rejected", "Closed"]),
         )) or 0
         if active_limit == 0 or active_count >= active_limit:
