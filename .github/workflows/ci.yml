@@ -69,7 +69,7 @@ jobs:
 
           health = call("/health")
           assert health["status"] == "ok" and health["environment"] == "development"
-          assert "openapi" in call("/openapi.json")["openapi"]
+          assert call("/openapi.json")["openapi"].startswith("3.")
           profile = call("/api/profile")
           assert "full_name" in profile
           job = call("/api/jobs", "POST", {
