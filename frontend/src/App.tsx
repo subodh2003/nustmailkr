@@ -573,6 +573,7 @@ function UsageSettings({ usage }: { usage: AccountUsage }) {
   return <section className="panel usage-panel">
     <div className="panel-head"><div><h2>Free account usage</h2><p>No payment method, paid fallback or automatic charges.</p></div><span className="count-pill">FREE</span></div>
     <div className="usage-grid">
+      <div><b>Active applications</b><strong>{usage.active_applications} / {usage.active_application_limit}</strong><small>{usage.active_applications_remaining} remaining · closed/rejected records stay in history but do not count.</small></div>
       <div><b>Email sends</b><strong>{usage.email_sends_limit > 0 ? `${usage.email_sends_today} / ${usage.email_sends_limit}` : "Disabled"}</strong><small>{usage.email_sends_limit > 0 ? `${usage.email_sends_remaining} remaining today` : "A daily free limit must be configured before sending is enabled."}</small></div>
       <div><b>AI generation</b><strong>Unavailable</strong><small>Cloud AI is off until a free provider and both account/global quotas are verified.</small></div>
     </div>
