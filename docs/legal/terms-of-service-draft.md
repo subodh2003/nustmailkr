@@ -4,7 +4,7 @@
 
 - Service operator: [LEGAL NAME OR REGISTERED BUSINESS NAME]
 - Address: [BUSINESS ADDRESS]
-- Contact: [SUPPORT EMAIL]
+- Contact (proposed; verify mailbox before launch): nustmail.support@gmail.com
 - Effective date: [DATE]
 - Version: [VERSION]
 
@@ -64,4 +64,4 @@ The operator may update these Terms with notice and version tracking. Material c
 
 ## 14. Contact
 
-[LEGAL NAME / BUSINESS NAME], [BUSINESS ADDRESS], [SUPPORT EMAIL].
+[LEGAL NAME / BUSINESS NAME], [BUSINESS ADDRESS], nustmail.support@gmail.com (proposed; mailbox must be created and verified before launch).
