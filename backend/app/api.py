@@ -192,6 +192,10 @@ async def _ingest_board(
             existing.title = item["title"]
             existing.company_name = company_label
             existing.location = item["location"]
+            existing.remote = "remote" in item["location"].lower()
+            existing.remote_countries = (
+                ["India"] if existing.remote and "india" in item["location"].lower() else []
+            )
             existing.description = item["description"]
             existing.employment_type = item.get("employment_type")
             existing.published_at = parse_datetime(item.get("published_at"))
