@@ -3,6 +3,8 @@ on:
   push:
     branches: [main, dev]
     paths:
+      - ".github/workflows/**"
+      - "render.yaml"
       - "backend/**"
       - "frontend/**"
       - "pyproject.toml"
