@@ -37,7 +37,7 @@ def evaluate_job(profile: CandidateProfile, job: JobListing) -> dict[str, Any]:
     hard_reject = False
     unclear = False
 
-    if any(term in title for term in BLOCKED_TERMS):
+    if any(re.search(r"\b" + re.escape(term) + r"\b", title) for term in BLOCKED_TERMS):
         hard_reject = True
         reasons.append("Role is excluded by the candidate's software-development preferences.")
     elif not any(token in title for token in (
@@ -47,7 +47,9 @@ def evaluate_job(profile: CandidateProfile, job: JobListing) -> dict[str, Any]:
         hard_reject = True
         reasons.append("Role title does not match the preferred software-development roles.")
 
-    if company in excluded or any(company.startswith(name) or name.startswith(company) for name in excluded if company):
+    if company in excluded or any(
+        company.startswith(name) or name.startswith(company) for name in excluded if company
+    ):
         hard_reject = True
         reasons.append("Company is on the candidate's applied-company exclusion list.")
 
@@ -142,9 +144,6 @@ def evaluate_job(profile: CandidateProfile, job: JobListing) -> dict[str, Any]:
             reasons.append("Overall compatibility score is below 60.")
 
     return {
-        "score": score,
-        "status": status,
-        "breakdown": breakdown,
-        "reasons": reasons,
-        "missing_skills": missing,
+        "score": score, "status": status, "breakdown": breakdown,
+        "reasons": reasons, "missing_skills": missing,
     }

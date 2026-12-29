@@ -5,14 +5,13 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import router
 from app.core.config import settings
-from app.db import Base, SessionLocal, engine
+from app.db import SessionLocal
 from app.seed import ensure_default_profile
 import app.models  # noqa: F401
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
         ensure_default_profile(db)
     yield
