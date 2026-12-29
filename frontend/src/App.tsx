@@ -648,7 +648,7 @@ function ProfileSettings({ profile, onSave, busy }: { profile: Profile; onSave: 
         <label className="check-setting"><input type="checkbox" checked={allowUndisclosedComp} onChange={(e) => setAllowUndisclosedComp(e.target.checked)} /> Allow listings with undisclosed compensation (will require manual confirmation).</label>
         <label className="check-setting"><input type="checkbox" checked={allowUndisclosedBond} onChange={(e) => setAllowUndisclosedBond(e.target.checked)} /> Allow listings with undisclosed bond terms (will require manual confirmation).</label>
         <label className="check-setting"><input type="checkbox" checked={relocationOpen} onChange={(e) => setRelocationOpen(e.target.checked)} /> Open to relocation.</label>
-        <label className="span-two">Resume selection rules (JSON array)<textarea rows={4} value={resumeProfiles} onChange={(e) => setResumeProfiles(e.target.value)} /><small>Example: [{"label":"Backend resume","keywords":["backend","Go","PostgreSQL"]}]</small></label>
+        <label className="span-two">Resume selection rules (JSON array)<textarea rows={4} value={resumeProfiles} onChange={(e) => setResumeProfiles(e.target.value)} /><small>Use a JSON array containing a label and matching keywords for each resume.</small></label>
       </div>
       <div className="form-footer"><span>Automatic mode only shortlists; human review remains required before outreach.</span><button className="btn btn-primary" disabled={busy}>{busy ? "Saving…" : "Save profile & rules"}</button></div>
     </div>
