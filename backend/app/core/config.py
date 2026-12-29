@@ -5,13 +5,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     app_env: str = "development"
-    app_name: str = "Job Search Platform"
+    app_name: str = "Job Search Workspace"
     database_url: str = "sqlite:///./jobs.db"
     cors_origins: str = "http://localhost:5173"
     frontend_url: str = "http://localhost:5173"
     app_access_token: str | None = None
     firebase_project_id: str | None = None
     firebase_service_account_json: str | None = None
+    preview_allowed_uids: str = ""
     terms_version: str = "draft"
     privacy_version: str = "draft"
     free_ai_daily_limit: int = 0
@@ -31,6 +32,10 @@ class Settings(BaseSettings):
     @property
     def allowed_origins(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def preview_uid_allowlist(self) -> set[str]:
+        return {uid.strip() for uid in self.preview_allowed_uids.split(",") if uid.strip()}
 
     @property
     def sqlalchemy_database_url(self) -> str:
