@@ -267,3 +267,15 @@ class AccountRead(BaseModel):
     privacy_accepted: bool
     required_terms_version: str
     required_privacy_version: str
+
+
+
+class AccountUsageRead(BaseModel):
+    email_sends_today: int
+    email_sends_limit: int
+    email_sends_remaining: int
+    email_sending_enabled: bool
+    ai_drafts_today: int
+    ai_drafts_limit: int
+    ai_generation_enabled: bool
+    template_drafts_available: bool
