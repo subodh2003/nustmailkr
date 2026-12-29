@@ -1,5 +1,8 @@
 import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
-import { api, setApiAccessToken, Application, Contact, EmailDraft, GmailStatus, Job, MatchRow, Profile, Research, SourceBoard } from "./api";
+import { onIdTokenChanged, signOut, type User } from "firebase/auth";
+import { api, setApiAccessToken, Account, Application, Contact, EmailDraft, GmailStatus, Job, MatchRow, Profile, Research, SourceBoard } from "./api";
+import AuthGate from "./AuthGate";
+import { auth } from "./firebase";
 
 type Page = "Overview" | "Discover Jobs" | "Shortlisted" | "Company Research" | "Recruiter Contacts" | "Email Drafts" | "Applications" | "Settings";
 const pages: Page[] = ["Overview", "Discover Jobs", "Shortlisted", "Company Research", "Recruiter Contacts", "Email Drafts", "Applications", "Settings"];
@@ -13,7 +16,10 @@ function Status({ value }: { value: string }) {
 }
 
 export default function App() {
-  const [accessKey, setAccessKey] = useState(() => sessionStorage.getItem("nustmailkr_access_key") ?? "");
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [account, setAccount] = useState<Account | null>(null);
+  const [consentRequired, setConsentRequired] = useState(false);
   const [page, setPage] = useState<Page>("Overview");
   const [profile, setProfile] = useState<Profile | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -45,10 +51,43 @@ export default function App() {
     } finally { setLoading(false); }
   }
   useEffect(() => {
-    setApiAccessToken(accessKey || null);
-    if (accessKey) void refresh();
-    else setLoading(false);
-  }, [accessKey]);
+    if (!auth) {
+      setAuthReady(true);
+      setLoading(false);
+      return;
+    }
+    const unsubscribe = onIdTokenChanged(auth, async (nextUser) => {
+      setUser(nextUser);
+      setApiAccessToken(null);
+      setAccount(null);
+      setConsentRequired(false);
+      if (!nextUser) {
+        setProfile(null); setJobs([]); setApplications([]); setDrafts([]);
+        setLoading(false); setAuthReady(true);
+        return;
+      }
+      if (!nextUser.emailVerified) {
+        setLoading(false); setAuthReady(true);
+        return;
+      }
+      setAuthReady(false);
+      try {
+        setApiAccessToken(await nextUser.getIdToken());
+        const current = await api.accountMe();
+        if (current.status !== "active") throw new Error("This account is not active. Contact support.");
+        setAccount(current);
+        const requiresConsent = current.required_terms_version !== "draft" &&
+          (!current.terms_accepted || !current.privacy_accepted);
+        setConsentRequired(requiresConsent);
+        if (requiresConsent) setLoading(false);
+        else await refresh();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Could not open your account.");
+        setLoading(false);
+      } finally { setAuthReady(true); }
+    });
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     const gmailResult = new URLSearchParams(window.location.search).get("gmail");
@@ -152,11 +191,28 @@ export default function App() {
     Settings: "Keep your candidate profile and matching rules up to date.",
   };
 
-  if (!accessKey) {
-    return <AccessGate onUnlock={(key) => {
-      sessionStorage.setItem("nustmailkr_access_key", key);
-      setAccessKey(key);
+  if (!user || !user.emailVerified) {
+    return <AuthGate user={user} ready={authReady} error={error} onRefresh={async () => {
+      if (!auth?.currentUser) return;
+      setApiAccessToken(await auth.currentUser.getIdToken(true));
+      const current = await api.accountMe();
+      setAccount(current);
+      const requiresConsent = current.required_terms_version !== "draft" &&
+        (!current.terms_accepted || !current.privacy_accepted);
+      setConsentRequired(requiresConsent);
+      if (!requiresConsent) await refresh();
     }} />;
+  }
+  if (consentRequired && account) {
+    return <ConsentGate account={account} onAccept={async () => {
+      setBusy(true); setError("");
+      try {
+        const current = await api.acceptConsent();
+        setAccount(current); setConsentRequired(false);
+        await refresh();
+      } catch (e) { setError(e instanceof Error ? e.message : "Could not save consent."); }
+      finally { setBusy(false); }
+    }} busy={busy} error={error} />;
   }
 
   return <div className="app-shell">
@@ -175,7 +231,7 @@ export default function App() {
     </aside>
 
     <main className="main-content">
-      <header className="topbar"><div className="crumb">Workspace <span>/</span> {page}</div><div className="top-actions"><span className="today-label">Candidate workspace</span><button className="icon-btn" onClick={() => void refresh()} title="Refresh">↻</button><button className="small-btn" onClick={() => { sessionStorage.removeItem("nustmailkr_access_key"); setApiAccessToken(null); setAccessKey(""); setProfile(null); setError(""); }}>Lock</button></div></header>
+      <header className="topbar"><div className="crumb">Workspace <span>/</span> {page}</div><div className="top-actions"><span className="today-label">Candidate workspace</span><button className="icon-btn" onClick={() => void refresh()} title="Refresh">↻</button><button className="small-btn" onClick={() => { setApiAccessToken(null); if (auth) void signOut(auth); }}>Sign out</button></div></header>
       <div className="page-wrap">
         <div className="page-heading"><div><div className="eyebrow">JOB SEARCH AUTOMATION</div><h1>{page}</h1><p>{titles[page]}</p></div>
           <div className="heading-actions">{page !== "Settings" && <button className="btn btn-primary" onClick={() => void evaluate()} disabled={busy}>{busy ? "Working…" : "↻  Re-evaluate jobs"}</button>}</div>
@@ -381,7 +437,7 @@ function DraftsPage({ jobs, contacts, drafts, gmailConnected, onGenerate, onSave
     finally { setBusy(false); }
   }
   return <div className="stack">
-    <form className="panel ingest-panel" onSubmit={generate}><div><h2>Generate personalised email</h2><p>Requires source-backed company research and an OpenAI API key.</p></div>
+    <form className="panel ingest-panel" onSubmit={generate}><div><h2>Generate personalised email</h2><p>Uses your saved profile and documented company research. This draft is generated with a free template; hosted AI is disabled until free quotas are verified.</p></div>
       <div className="ingest-fields"><select value={jobId} onChange={(e) => { setJobId(e.target.value); setContactId(""); }} required><option value="">Select job</option>{jobs.map((j) => <option value={j.id} key={j.id}>{j.company_name} — {j.title}</option>)}</select><select value={contactId} onChange={(e) => setContactId(e.target.value)}><option value="">No named contact</option>{companyContacts.map((c) => <option value={c.id} key={c.id}>{c.name || c.designation || "Contact"} {c.verified ? "· verified" : "· unverified"}</option>)}</select><button className="btn btn-primary" disabled={busy || !jobId}>{busy ? "Generating…" : "Generate draft"}</button></div>
     </form>
     <div className="panel"><div className="panel-head"><div><h2>Email drafts</h2><p>{drafts.length} saved · Gmail {gmailConnected ? "connected" : "not connected"}</p></div></div>
@@ -488,17 +544,19 @@ function ProfileSettings({ profile, onSave, busy }: { profile: Profile; onSave: 
   </form>;
 }
 
-function AccessGate({ onUnlock }: { onUnlock: (key: string) => void }) {
-  const [key, setKey] = useState("");
-  return <div className="login-shell">
-    <form className="panel login-panel" onSubmit={(event) => { event.preventDefault(); if (key.trim()) onUnlock(key.trim()); }}>
-      <div className="brand"><div className="brand-mark">J</div><div><b>Jobspace</b><small>PRIVATE WORKSPACE</small></div></div>
-      <h1>Unlock your workspace</h1>
-      <p>Enter the private access key configured for the backend. It stays in this browser tab only.</p>
-      <label>Workspace access key<input type="password" value={key} onChange={(event) => setKey(event.target.value)} autoComplete="current-password" required /></label>
-      <button className="btn btn-primary" type="submit" disabled={!key.trim()}>Unlock</button>
-    </form>
-  </div>;
+function ConsentGate({ account, onAccept, busy, error }: { account: Account; onAccept: () => Promise<void>; busy: boolean; error: string }) {
+  const [accepted, setAccepted] = useState(false);
+  return <div className="login-shell"><form className="panel login-panel" onSubmit={(event) => { event.preventDefault(); if (accepted) void onAccept(); }}>
+    <div className="brand"><div className="brand-mark">N</div><div><b>NustMail</b><small>ACCOUNT CONSENT</small></div></div>
+    <h1>Review updated policies</h1>
+    <p>Before using your workspace, review the current legal documents and confirm your acceptance. Your consent version and timestamp are recorded with your account.</p>
+    <p><a href="/legal/terms-of-service.html" target="_blank" rel="noreferrer">Terms of Service · {account.required_terms_version}</a></p>
+    <p><a href="/legal/privacy-policy.html" target="_blank" rel="noreferrer">Privacy Policy · {account.required_privacy_version}</a></p>
+    {error && <div className="alert alert-error">{error}</div>}
+    <label className="consent-check"><input type="checkbox" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} /><span>I have read and agree to both documents.</span></label>
+    <button className="btn btn-primary" disabled={busy || !accepted}>{busy ? "Saving…" : "Accept and continue"}</button>
+    <small>You can request an export or deletion of your account data from account settings.</small>
+  </form></div>;
 }
 
 function Empty({ title, detail, action }: { title: string; detail: string; action?: () => void }) {
