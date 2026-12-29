@@ -43,3 +43,27 @@
 .login-panel h1 { margin: 8px 0 0; }
 .login-panel p { margin: 0; color: #687386; line-height: 1.6; }
 .login-panel label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
+
+
+.ingest-actions { display: flex; gap: 7px; }
+.source-board-panel { padding: 19px; }
+.source-board-list { display: grid; }
+.source-board-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 0;
+  border-top: 1px solid #eff1f5;
+}
+.source-board-row > div:first-child { display: grid; gap: 5px; min-width: 0; }
+.source-board-row b { font-size: 11px; color: #344258; }
+.source-board-row span { font-size: 10px; color: #8995a6; }
+.source-board-actions { display: flex; align-items: center; gap: 9px; }
+.source-empty { font-size: 11px; color: #8c97a7; margin: 0; }
+@media(max-width:720px) {
+  .ingest-actions { width: 100%; }
+  .ingest-actions .btn { flex: 1; }
+  .source-board-row { align-items: flex-start; flex-direction: column; }
+  .source-board-actions { width: 100%; justify-content: space-between; }
+}
