@@ -38,6 +38,65 @@ jobs:
         env:
           DATABASE_URL: sqlite:////tmp/nustmailkr-tests.db
       - run: docker build -f backend/Dockerfile -t nustmailkr-api .
+      - name: Run backend HTTP smoke test
+        env:
+          APP_ENV: development
+          DATABASE_URL: sqlite:////tmp/nustmailkr-http-smoke.db
+        run: |
+          set -euo pipefail
+          uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 > /tmp/nustmailkr-api.log 2>&1 &
+          API_PID=$!
+          trap 'kill "$API_PID" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if curl --silent --fail http://127.0.0.1:8000/health > /tmp/nustmailkr-health.json; then break; fi
+            sleep 1
+          done
+          python - <<'PY'
+          import json
+          from urllib.request import Request, urlopen
+
+          base = "http://127.0.0.1:8000"
+
+          def call(path, method="GET", payload=None):
+              body = json.dumps(payload).encode() if payload is not None else None
+              request = Request(
+                  base + path, data=body, method=method,
+                  headers={"Content-Type": "application/json"} if body else {},
+              )
+              with urlopen(request, timeout=10) as response:
+                  return json.load(response)
+
+          health = call("/health")
+          assert health["status"] == "ok" and health["environment"] == "development"
+          assert "openapi" in call("/openapi.json")["openapi"]
+          profile = call("/api/profile")
+          assert "full_name" in profile
+          job = call("/api/jobs", "POST", {
+              "source_kind": "manual",
+              "source_url": "https://jobs.example.test/smoke-backend",
+              "external_id": "smoke-backend",
+              "title": "Backend Smoke Test Role",
+              "company_name": "NustMail Smoke Test",
+              "location": "Remote",
+              "experience_text": "Entry level",
+              "education_text": "Computer Science",
+              "required_skills": ["Python", "FastAPI"],
+              "description": "Temporary local smoke-test listing.",
+          })
+          research = call("/api/companies/research", "POST", {
+              "company_name": "NustMail Smoke Test",
+              "product_summary": "A temporary source-backed record used to test draft generation.",
+              "role_relevance": "The candidate profile is used to create a deterministic draft.",
+              "source_urls": ["https://example.test/nustmail-smoke"],
+          })
+          draft = call(f"/api/jobs/{job['id']}/email-drafts", "POST", {})
+          assert "Backend Smoke Test Role" in draft["subject"]
+          assert draft["status"] == "Draft"
+          assert "NustMail Smoke Test" in draft["body"]
+          drafts = call("/api/email-drafts")
+          assert any(item["id"] == draft["id"] for item in drafts)
+          print("Backend HTTP smoke test passed: health, OpenAPI, profile, job creation, research and template draft.")
+          PY
   frontend:
     runs-on: ubuntu-latest
     defaults:
@@ -51,3 +110,24 @@ jobs:
       - run: npm install
       - run: npm audit --audit-level=high
       - run: npm run build
+      - name: Run frontend HTTP smoke test
+        env:
+          VITE_FIREBASE_API_KEY: smoke-test-api-key
+          VITE_FIREBASE_AUTH_DOMAIN: smoke-test.firebaseapp.com
+          VITE_FIREBASE_PROJECT_ID: smoke-test
+          VITE_FIREBASE_APP_ID: 1:123456789:web:smoketest
+          VITE_TERMS_VERSION: draft
+          VITE_PRIVACY_VERSION: draft
+        run: |
+          set -euo pipefail
+          npm run dev -- --host 127.0.0.1 --port 5173 --strictPort > /tmp/nustmailkr-web.log 2>&1 &
+          WEB_PID=$!
+          trap 'kill "$WEB_PID" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if curl --silent --fail http://127.0.0.1:5173/ > /tmp/nustmailkr-index.html; then break; fi
+            sleep 1
+          done
+          grep -q 'NustMail' /tmp/nustmailkr-index.html
+          curl --silent --fail http://127.0.0.1:5173/src/main.tsx | grep -q 'AuthGate'
+          curl --silent --fail http://127.0.0.1:5173/src/firebase.ts | grep -q 'initializeApp'
+          echo "Frontend HTTP smoke test passed: Vite served the app shell and transformed React/Firebase modules."
