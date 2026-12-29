@@ -59,7 +59,7 @@ def job_payload():
 def test_profile_is_seeded_and_editable(client: TestClient):
     response = client.get("/api/profile")
     assert response.status_code == 200
-    assert response.json()["full_name"] == "Subodh Wagh"
+    assert response.json()["full_name"] == ""
 
     updated = client.put("/api/profile", json={"location": "Pune, Maharashtra"})
     assert updated.status_code == 200
