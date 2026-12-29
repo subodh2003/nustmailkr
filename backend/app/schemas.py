@@ -275,6 +275,9 @@ class AccountUsageRead(BaseModel):
     active_applications: int
     active_application_limit: int
     active_applications_remaining: int
+    saved_job_boards: int
+    saved_job_board_limit: int
+    saved_job_boards_remaining: int
     resume_storage_used_bytes: int
     resume_storage_limit_bytes: int
     resume_storage_remaining_bytes: int
