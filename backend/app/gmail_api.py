@@ -264,6 +264,12 @@ async def send_approved_email(draft_id: int, db: Session = Depends(get_db)):
     if contact is None or not contact.verified or contact.public_email != draft.recipient:
         raise HTTPException(status_code=409, detail="Recipient verification is missing or has changed.")
 
+    limit = max(0, settings.free_daily_email_limit)
+    if limit == 0:
+        raise HTTPException(
+            status_code=503,
+            detail="Email sending is paused until a free per-account daily limit is configured.",
+        )
     gmail_account = _connected_account(db, owner_id)
     access_token = await _access_token(db, gmail_account)
 
