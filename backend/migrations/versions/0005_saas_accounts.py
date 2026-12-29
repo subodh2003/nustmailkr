@@ -87,13 +87,14 @@ def upgrade() -> None:
         op.create_index("ix_user_accounts_email", "user_accounts", ["email"])
 
     for table in (
-        "company_research", "recruiter_contacts", "email_drafts",
+        "candidate_profiles", "company_research", "recruiter_contacts", "email_drafts",
         "oauth_states", "job_sources", "applications", "integration_accounts",
     ):
         _ensure_owner(table)
 
     _drop_legacy_unique("job_sources", ["kind", "board_key"])
     _drop_legacy_unique("applications", ["job_id"])
+    _ensure_unique("candidate_profiles", "uq_candidate_profiles_owner_id", ["owner_id"])
     _ensure_unique("job_sources", "uq_source_owner_kind_board", ["owner_id", "kind", "board_key"])
     _ensure_unique("applications", "uq_application_owner_job", ["owner_id", "job_id"])
     _ensure_unique("integration_accounts", "uq_integration_provider_account", ["provider", "account_email"])
@@ -102,7 +103,7 @@ def upgrade() -> None:
         ["owner_id", "provider", "account_email"],
     )
     for table in (
-        "company_research", "recruiter_contacts", "email_drafts",
+        "candidate_profiles", "company_research", "recruiter_contacts", "email_drafts",
         "oauth_states", "job_sources", "applications", "integration_accounts",
     ):
         _ensure_owner_index(table)
