@@ -17,7 +17,7 @@ from app.schemas import (
     ApplicationCreate, ApplicationEventRead, ApplicationRead, ApplicationUpdate,
     CompanyResearchCreate, CompanyResearchRead, ContactVerification, EmailDraftRead,
     EmailDraftRequest, EmailDraftUpdate, FollowUpCreate, FollowUpRead, IngestResult,
-    JobCreate, JobRead, MatchRead, ProfileRead, ProfileUpdate, RecruiterContactCreate,
+    JobCreate, JobRead, JobSourceCreate, JobSourceRead, JobSourceUpdate, MatchRead, ProfileRead, ProfileUpdate, RecruiterContactCreate,
     RecruiterContactRead,
 )
 from app.seed import ensure_default_profile
