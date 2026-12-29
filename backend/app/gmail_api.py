@@ -237,6 +237,19 @@ async def upload_resume(
     content = await file.read(MAX_RESUME_BYTES + 1)
     if len(content) > MAX_RESUME_BYTES:
         raise HTTPException(status_code=413, detail="Resume PDF must be 5 MB or smaller.")
+    owner_id = current_user_id()
+    storage_limit = max(0, settings.free_account_resume_storage_limit_bytes)
+    storage_used = db.scalar(
+        select(func.coalesce(func.sum(func.length(EmailDraft.resume_data)), 0)).where(
+            EmailDraft.owner_id == owner_id, EmailDraft.resume_data.is_not(None)
+        )
+    ) or 0
+    current_size = len(draft.resume_data or b"")
+    if int(storage_used) - current_size + len(content) > storage_limit:
+        raise HTTPException(
+            status_code=413,
+            detail="Your free account resume storage limit (25 MiB total) has been reached. Replace an existing attachment or remove a draft before uploading another resume.",
+        )
     if not content.startswith(b"%PDF-"):
         raise HTTPException(status_code=415, detail="Upload a valid PDF resume.")
     filename = (file.filename or "resume.pdf").replace("\\", "/").split("/")[-1][:255]
