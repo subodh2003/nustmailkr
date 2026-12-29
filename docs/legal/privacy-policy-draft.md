@@ -1,12 +1,17 @@
 # DRAFT — NustMail Privacy Policy
 
-**Not effective. Not for public use.** This is an implementation draft with owner details and operational facts still to be confirmed. It is not legal advice. Do not publish or collect production users under this text until reviewed and approved.
+**Not effective. Not for public use.** This implementation draft is not legal advice and must not be used to collect production-user data until the factual, legal and security launch checks below are completed.
 
-- Data fiduciary / operator: [LEGAL NAME OR REGISTERED BUSINESS NAME]
-- Address: [BUSINESS ADDRESS]
-- Privacy contact (proposed; verify mailbox before launch): nustmail.support@gmail.com
-- Effective date: [DATE]
-- Version: [VERSION]
+## Public service identity and contact (proposed)
+
+- Public-facing service name: **NustMail**.
+- Public privacy/support route: **nustmail.support@gmail.com** (proposed; the mailbox must be created, secured and monitored before launch).
+- Operating model: remotely operated online service; there is no public walk-in office.
+- The individual operator's personal name and residential address are intentionally not included in this public draft.
+- This brand-only presentation is not a claim that mandatory legal disclosures can be omitted. Before opening registration to the public, obtain an Indian-law review of whether NustMail is covered by the Consumer Protection (E-Commerce) Rules, the IT Act / SPDI Rules, or the IT Intermediary Rules. If an applicable law requires a legal operator name, geographic address, named grievance officer or other particulars, meet that requirement through a lawful arrangement before launch. Do not use a false name or address.
+
+- Effective date: [SET ONLY AFTER APPROVAL]
+- Version: [SET ONLY AFTER APPROVAL]
 
 ## 1. Scope
 
@@ -15,15 +20,15 @@ This draft describes intended processing by NustMail, a job-search workspace. It
 ## 2. Information processed
 
 Depending on the features a person uses, NustMail may process:
-- Account email, Firebase user identifier, email-verification and account status.
+- Account email, Firebase user identifier, email-verification and account status. NustMail uses Firebase Authentication; it does not receive or store the user's Firebase password in its application database.
 - Candidate profile, education, skills, preferences, resume files and other content the user submits. The current planned Free cap is 25 MiB total PDF attachment storage per account, with a 5 MiB maximum per PDF.
 - Saved job boards, matching results, application status, notes, status history and follow-up reminders.
 - Company research, source URLs and recruiter contact details entered by the user.
 - Email drafts, recipient addresses, sent-message identifiers, reply metadata and uploaded resume attachments.
-- Gmail account address, OAuth scopes, and encrypted OAuth access/refresh tokens. Reply sync uses the Gmail metadata-only scope and requests sender, subject and date headers without downloading message bodies.
+- Gmail account address, OAuth scopes, and encrypted OAuth access/refresh tokens. Reply sync uses Gmail metadata and requests sender, subject and date headers without downloading message bodies.
 - Security, diagnostic and usage records needed to protect the service and enforce free-plan limits.
 
-NustMail should not request passwords to a user's Gmail account. Google OAuth is used for Gmail integration.
+NustMail should not request or store a user's Gmail password. Google OAuth is used for Gmail integration.
 
 ## 3. Purposes
 
@@ -41,27 +46,27 @@ Draft generation currently uses local deterministic templates and does not call 
 
 ## 6. Gmail permissions
 
-If the user connects Gmail, NustMail requests limited OAuth scopes for sending and reading message/thread metadata needed to sync replies. Reply sync requests only From, Subject and Date headers in metadata format; it does not request email bodies. When an account is deleted, NustMail first attempts to revoke its Google OAuth grant; if Google cannot confirm revocation, deletion is paused and the user is asked to retry or revoke access through Google. NustMail must explain the permissions before authorization, store tokens encrypted, restrict access to the account owner, provide disconnect/revocation controls, and avoid reading unrelated message content. The exact Google API behavior and scope verification must be confirmed before public launch.
+If the user connects Gmail, NustMail requests limited OAuth scopes for sending and reading message/thread metadata needed to sync replies. Reply sync requests only From, Subject and Date headers in metadata format; it does not request email bodies. NustMail first attempts to revoke Google OAuth access when an account is deleted. The exact Google API behavior, scopes, retention and revocation process must be confirmed before public launch. Users must be able to disconnect Gmail and be told how to revoke access through Google.
 
 ## 7. Sharing and sale
 
-NustMail must not sell personal data or use private application/resume/Gmail information for advertising. Data may be disclosed to service providers only as needed to operate the service, or where legally required. The final policy must state any additional sharing accurately.
+NustMail does not intend to sell personal data or use private application/resume/Gmail information for advertising. Data may be disclosed to service providers only as needed to operate the service, or where legally required. The final policy must state any additional sharing accurately.
 
 ## 8. Retention and deletion
 
-The operator must define retention periods for active accounts, uploaded resumes, Gmail tokens, sent/reply metadata, backups, security logs and deleted-account recovery copies. Users should be able to export their records, disconnect Gmail, request correction and delete their account. The deletion workflow must cover primary storage and explain backup expiry. These controls are not considered complete until implemented and tested.
+Before launch, the operator must define actual retention periods for active accounts, uploaded resumes, Gmail tokens, sent/reply metadata, backups, security logs and deleted-account recovery copies. Users must be given a usable process to export their records, disconnect Gmail, request correction and delete their account. The deletion workflow must cover primary storage and explain backup expiry. These controls are not considered complete until implemented and tested.
 
 ## 9. Security
 
-Planned safeguards include verified authentication, account-level authorization, encrypted Gmail tokens, TLS, rate limiting, least-privilege access, secret management and security logging that avoids storing passwords or raw tokens. No system can guarantee absolute security; incidents must be handled under a documented response process and applicable law.
+Planned safeguards include verified authentication, account-level authorization, encrypted Gmail tokens, TLS, rate limiting, least-privilege access, secret management and security logging that avoids storing passwords or raw tokens. The final policy must describe safeguards actually deployed, not merely planned. No system can guarantee absolute security.
 
-## 10. User rights and contact
+## 10. User rights and grievance contact
 
-Provide a usable process for access, correction, export, grievance handling and deletion. Proposed contact (create and verify this mailbox before launch): nustmail.support@gmail.com. Grievance officer / contact details: [DETAILS IF REQUIRED]. Response timelines and applicable rights must be confirmed by legal review.
+Proposed privacy/support channel: **nustmail.support@gmail.com** (create, secure and monitor this mailbox before launch). The final service must define a process to receive, acknowledge and resolve user requests and grievances within the time limits that apply. Whether a named Grievance Officer or other identified person must be publicly designated depends on the laws applicable to the actual service and data processed; this must be resolved before public launch. Do not present the mailbox label as a statutory officer appointment unless one has been formally made.
 
 ## 11. Children
 
-NustMail is intended for adult job seekers. The final policy must state the minimum age and handling process for underage accounts based on applicable law.
+NustMail is intended for adults aged 18 or older. The registration age gate and any process for handling underage accounts must be reviewed against applicable law before launch.
 
 ## 12. Changes
 
@@ -69,4 +74,4 @@ Material changes must be versioned, disclosed, and where required accepted again
 
 ## 13. Contact
 
-[LEGAL NAME / BUSINESS NAME], [BUSINESS ADDRESS], nustmail.support@gmail.com (proposed; mailbox must be created and verified before launch).
+Contact NustMail Support at **nustmail.support@gmail.com** (proposed; mailbox not yet confirmed). No walk-in office is provided. Any legally mandatory operator or geographic-address disclosure must be added before launch if the applicable law requires it.
