@@ -67,6 +67,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 export const api = {
+  accountUsage: () => request<AccountUsage>("/account/usage"),
   accountMe: () => request<Account>("/account/me"),
   acceptConsent: () => request<Account>("/account/consent", { method: "POST", body: JSON.stringify({ accept_terms: true, accept_privacy: true }) }),
   profile: () => request<Profile>("/profile"),
@@ -124,9 +125,38 @@ export const api = {
 };
 
 
+export type AccountUsage = {
+  email_sends_today: number; email_sends_limit: number; email_sends_remaining: number;
+  email_sending_enabled: boolean; ai_drafts_today: number; ai_drafts_limit: number;
+  ai_generation_enabled: boolean; template_drafts_available: boolean;
+};
+
 export type Account = {
   uid: string; email: string; email_verified: boolean; plan: string; status: string;
   terms_version: string | null; privacy_version: string | null;
   terms_accepted: boolean; privacy_accepted: boolean;
   required_terms_version: string; required_privacy_version: string;
 };
+
+
+export async function downloadAccountExport(): Promise<Blob> {
+  const response = await fetch(API_BASE + "/account/export", {
+    headers: accessToken ? { Authorization: "Bearer " + accessToken } : {},
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.detail ?? "Account export failed (" + response.status + ")");
+  }
+  return response.blob();
+}
+
+export async function deleteAccountRequest(): Promise<void> {
+  const response = await fetch(API_BASE + "/account/me", {
+    method: "DELETE",
+    headers: accessToken ? { Authorization: "Bearer " + accessToken } : {},
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.detail ?? "Account deletion failed (" + response.status + ")");
+  }
+}
