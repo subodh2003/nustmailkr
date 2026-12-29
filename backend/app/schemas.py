@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
@@ -227,3 +227,24 @@ class IngestResult(BaseModel):
     inserted: int
     duplicates: int
     skipped: int
+
+
+class JobSourceCreate(BaseModel):
+    kind: Literal["greenhouse", "lever", "ashby"]
+    board_key: str = Field(min_length=1, max_length=120, pattern=r"^[A-Za-z0-9_-]+$")
+    company_name: str = Field(default="", max_length=240)
+    enabled: bool = True
+
+
+class JobSourceUpdate(BaseModel):
+    enabled: bool | None = None
+
+
+class JobSourceRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    kind: str
+    board_key: str
+    company_name: str
+    enabled: bool
+    last_fetched_at: datetime | None
