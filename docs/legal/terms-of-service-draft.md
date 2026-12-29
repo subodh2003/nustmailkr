@@ -1,12 +1,17 @@
 # DRAFT — NustMail Terms of Service
 
-**Not effective. Not for public use.** This is a working draft with owner details, operating rules and legal review still outstanding. It is not legal advice. Do not publish or rely on it until approved.
+**Not effective. Not for public use.** This working draft is not legal advice. Do not publish or rely on it until the operator, service model, consumer-law applicability, data-handling facts and legal wording have been reviewed.
 
-- Service operator: [LEGAL NAME OR REGISTERED BUSINESS NAME]
-- Address: [BUSINESS ADDRESS]
-- Contact (proposed; verify mailbox before launch): nustmail.support@gmail.com
-- Effective date: [DATE]
-- Version: [VERSION]
+## Public service identity and contact (proposed)
+
+- Public-facing service name: **NustMail**.
+- Public support route: **nustmail.support@gmail.com** (proposed; create, secure and monitor the mailbox before launch).
+- Operating model: remotely operated online service; there is no public walk-in office.
+- The individual operator's personal name and residential address are intentionally not included in this public draft.
+- This brand-only presentation is not a claim that mandatory legal disclosures can be omitted. Before public launch, confirm whether the Consumer Protection (E-Commerce) Rules apply to NustMail's actual service model. If they apply, the platform must display the legal name, principal geographic address and customer-care/grievance contact details required by the applicable version of those Rules. Do not use a false name or address. If those disclosures cannot be made lawfully without publishing personal details, do not launch to affected users until a lawful operating structure and address have been arranged.
+
+- Effective date: [SET ONLY AFTER APPROVAL]
+- Version: [SET ONLY AFTER APPROVAL]
 
 ## 1. Service
 
@@ -60,8 +65,8 @@ The operator may update these Terms with notice and version tracking. Material c
 
 ## 13. Governing law and disputes
 
-[INSERT GOVERNING LAW, JURISDICTION AND COMPLAINT / GRIEVANCE PROCESS AFTER LEGAL REVIEW.]
+Indian law is intended to apply, subject to mandatory applicable law and a legal review of the appropriate jurisdiction and dispute-resolution wording. [FINALIZE THE GOVERNING-LAW, JURISDICTION AND GRIEVANCE PROCESS AFTER LEGAL REVIEW.]
 
 ## 14. Contact
 
-[LEGAL NAME / BUSINESS NAME], [BUSINESS ADDRESS], nustmail.support@gmail.com (proposed; mailbox must be created and verified before launch).
+Contact NustMail Support at **nustmail.support@gmail.com** (proposed; mailbox not yet confirmed). No walk-in office is provided. Any legally mandatory operator or geographic-address disclosure must be added before launch if applicable.
