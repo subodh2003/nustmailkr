@@ -22,7 +22,7 @@ export default function App() {
   const [account, setAccount] = useState<Account | null>(null);
   const [usage, setUsage] = useState<AccountUsage | null>(null);
   const [consentRequired, setConsentRequired] = useState(false);
-  const [page, setPage] = useState<Page>("Overview");
+  const [page, setPage] = useState<Page>("Home");
   const [profile, setProfile] = useState<Profile | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [sourceBoards, setSourceBoards] = useState<SourceBoard[]>([]);
