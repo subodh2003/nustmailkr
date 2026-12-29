@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"
     frontend_url: str = "http://localhost:5173"
     app_access_token: str | None = None
+    firebase_project_id: str | None = None
+    firebase_service_account_json: str | None = None
     app_secret_key: str | None = None
     token_encryption_key: str | None = None
     openai_api_key: str | None = None
