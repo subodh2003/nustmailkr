@@ -135,5 +135,6 @@ def test_junior_or_entry_level_label_alone_is_unclear():
         title="Junior Backend Developer",
         description="Entry-level backend role.",
         experience_text="Junior",
+        min_experience_years=None,
     ))
     assert result["status"] == "unclear"
