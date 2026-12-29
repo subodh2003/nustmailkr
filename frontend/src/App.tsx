@@ -159,6 +159,11 @@ export default function App() {
     try { await api.createApplication(jobId); await refresh(); setNotice("Added to your application tracker."); }
     catch (e) { setError(e instanceof Error ? e.message : "Could not create application."); }
   }
+  async function shortlist(jobId: number, status: "Shortlisted" | "Under Review") {
+    setError(""); setNotice("");
+    try { await api.createApplication(jobId, status); await refresh(); setNotice(status === "Shortlisted" ? "Added to your shortlist. No email was created or sent." : "Added to your review queue. Verify the unclear details before proceeding."); }
+    catch (e) { setError(e instanceof Error ? e.message : "Could not add this opening to your queue."); }
+  }
   async function updateStatus(id: number, status: string) {
     try { await api.updateApplication(id, status); await refresh(); }
     catch (e) { setError(e instanceof Error ? e.message : "Could not update status."); }
@@ -280,9 +285,9 @@ export default function App() {
           </section>}
           {page === "Shortlisted" && <section className="stack">
             <div className="split-head"><div><h2>Eligible opportunities</h2><p>Eligibility gates passed; review the original listing before applying.</p></div><span className="count-pill">{eligible.length} eligible</span></div>
-            <MatchList rows={eligible} applications={applications} onApply={apply} />
+            <MatchList rows={eligible} applications={applications} onShortlist={shortlist} />
             <div className="split-head"><div><h2>Needs verification</h2><p>Education, experience or remote-from-India eligibility is not explicit in the source.</p></div><span className="count-pill muted">{unclear.length} unclear</span></div>
-            <MatchList rows={unclear} applications={applications} onApply={apply} />
+            <MatchList rows={unclear} applications={applications} onShortlist={shortlist} />
           </section>}
           {page === "Company Research" && <ResearchPage records={research} onCreated={async (data) => { await api.createResearch(data); await refresh(); setNotice("Company research saved with source URLs."); }} />}
           {page === "Recruiter Contacts" && <ContactsPage contacts={contacts} onCreated={async (data) => { await api.createContact(data); await refresh(); setNotice("Contact saved as unverified until you check the evidence."); }} onVerify={async (id, verified) => { await api.verifyContact(id, verified); await refresh(); }} />}
@@ -340,14 +345,14 @@ function JobTable({ jobs, matches, applications, onApply }: { jobs: Job[]; match
   })}</tbody></table></div> : <Empty title="No jobs found" detail="Import a Greenhouse, Lever or Ashby board to discover listings." />;
 }
 
-function MatchList({ rows, applications, onApply }: { rows: MatchRow[]; applications: Application[]; onApply: (id: number) => void }) {
-  const applied = new Set(applications.map((a) => a.job_id));
+function MatchList({ rows, applications, onShortlist }: { rows: MatchRow[]; applications: Application[]; onShortlist: (id: number, status: "Shortlisted" | "Under Review") => void }) {
+  const tracked = new Set(applications.map((a) => a.job_id));
   return rows.length ? <div className="match-grid">{rows.map(({ job, match }) => <article className="match-card" key={job.id}>
     <div className="match-top"><div className="company-avatar large">{job.company_name.slice(0, 1).toUpperCase()}</div><div className="match-score">{match.score}<small>/100</small></div></div>
     <h3>{job.title}</h3><p className="company-line">{job.company_name} · {job.location}</p>
     <div className="tag-row">{job.required_skills.slice(0, 4).map((s) => <span className="tag" key={s}>{s}</span>)}</div>
-    <div className="reason-list">{match.reasons.slice(0, 2).map((r) => <span key={r}>• {r}</span>)}</div>
-    <div className="match-actions"><a href={job.source_url} target="_blank" rel="noreferrer">View source ↗</a>{applied.has(job.id) ? <Status value="Tracked" /> : <button className="small-btn" onClick={() => onApply(job.id)}>Add to tracker</button>}</div>
+    <div className="reason-list">{match.reasons.slice(0, 3).map((r) => <span key={r}>• {r}</span>)}</div>
+    <div className="match-actions"><a href={job.source_url} target="_blank" rel="noreferrer">View source ↗</a>{tracked.has(job.id) ? <Status value="Tracked" /> : <button className="small-btn" onClick={() => onShortlist(job.id, match.status === "eligible" ? "Shortlisted" : "Under Review")}>{match.status === "eligible" ? "Shortlist" : "Review later"}</button>}</div>
   </article>)}</div> : <div className="panel"><Empty title="Nothing to review here" detail="Import jobs and evaluate them to populate this section." /></div>;
 }
 
@@ -498,7 +503,7 @@ function DraftCard({ draft, job, recipient, contactVerified, gmailConnected, onS
     catch (e) { alert(e instanceof Error ? e.message : "Resume upload failed."); }
     finally { setBusy(false); input.value = ""; }
   }
-  return <article className="draft-card"><div className="draft-header"><div><b>{job?.title || "Job"} · {job?.company_name || "Company"}</b><span>{recipient || "No verified recipient email"} · {new Date(draft.created_at).toLocaleString()}</span></div><Status value={draft.status} /></div>
+  return <article className="draft-card"><div className="draft-header"><div><b>{job?.title || "Job"} · {job?.company_name || "Company"}</b><span>{recipient || "No verified recipient email"} · {new Date(draft.created_at).toLocaleString()}</span>{draft.recommended_resume && <span>Recommended resume: {draft.recommended_resume}</span>}</div><Status value={draft.status} /></div>
     <label>Subject<input value={subject} disabled={draft.status !== "Draft"} onChange={(e) => setSubject(e.target.value)} /></label>
     <label>Message<textarea rows={8} value={body} disabled={draft.status !== "Draft"} onChange={(e) => setBody(e.target.value)} /></label>
     {draft.status !== "Sent" && <label>Resume PDF<input type="file" accept="application/pdf,.pdf" onChange={upload} disabled={busy} /><small>{draft.resume_filename ? "Attached: " + draft.resume_filename : "A PDF resume is required before sending."}</small></label>}
@@ -534,47 +539,121 @@ function GmailSettings({ gmail, busy, onConnect, onSync, onDisconnect }: {
 }
 
 function ProfileSettings({ profile, onSave, busy }: { profile: Profile; onSave: (v: Partial<Profile>) => Promise<void>; busy: boolean }) {
+  const prefs = profile.preferences || {};
   const [name, setName] = useState(profile.full_name);
   const [email, setEmail] = useState(profile.email);
+  const [phone, setPhone] = useState(profile.phone || "");
   const [location, setLocation] = useState(profile.location);
   const [availability, setAvailability] = useState(profile.availability);
+  const [experienceYears, setExperienceYears] = useState(profile.total_experience_years == null ? "" : String(profile.total_experience_years));
   const [skills, setSkills] = useState(profile.skills.join(", "));
   const [github, setGithub] = useState(profile.github_url);
   const [linkedin, setLinkedin] = useState(profile.linkedin_url);
   const [education, setEducation] = useState(JSON.stringify(profile.education, null, 2));
+  const [workExperience, setWorkExperience] = useState(JSON.stringify(profile.work_experience || [], null, 2));
   const [projects, setProjects] = useState(JSON.stringify(profile.projects, null, 2));
-  const [preferences, setPreferences] = useState(JSON.stringify(profile.preferences, null, 2));
+  const [mode, setMode] = useState(String(prefs.search_mode || "assisted"));
+  const [roles, setRoles] = useState(Array.isArray(prefs.preferred_roles) ? (prefs.preferred_roles as string[]).join(", ") : "");
+  const [locations, setLocations] = useState(Array.isArray(prefs.preferred_locations) ? (prefs.preferred_locations as string[]).join(", ") : "");
+  const [workModes, setWorkModes] = useState(Array.isArray(prefs.work_modes) ? (prefs.work_modes as string[]).join(", ") : "onsite, hybrid, remote");
+  const minimum = (prefs.minimum_monthly_inr && typeof prefs.minimum_monthly_inr === "object" ? prefs.minimum_monthly_inr : {}) as Record<string, number>;
+  const [puneMinimum, setPuneMinimum] = useState(String(minimum.Pune ?? minimum.default ?? 0));
+  const [otherMinimum, setOtherMinimum] = useState(String(minimum.other ?? minimum.default ?? 0));
+  const [excluded, setExcluded] = useState(Array.isArray(prefs.excluded_companies) ? (prefs.excluded_companies as string[]).join(", ") : "");
+  const [previouslyApplied, setPreviouslyApplied] = useState(Array.isArray(prefs.previously_applied_companies) ? (prefs.previously_applied_companies as string[]).join(", ") : "");
+  const [maxAge, setMaxAge] = useState(String(prefs.max_posting_age_days ?? 14));
+  const [maxBondMonths, setMaxBondMonths] = useState(String(prefs.max_bond_months ?? 12));
+  const [maxBondPenalty, setMaxBondPenalty] = useState(String(prefs.max_bond_penalty_inr ?? 99999));
+  const [allowUndisclosedComp, setAllowUndisclosedComp] = useState(Boolean(prefs.allow_undisclosed_compensation));
+  const [allowUndisclosedBond, setAllowUndisclosedBond] = useState(Boolean(prefs.allow_undisclosed_bond));
+  const [relocationOpen, setRelocationOpen] = useState(Boolean(prefs.relocation_open));
+  const [resumeProfiles, setResumeProfiles] = useState(JSON.stringify(prefs.resume_profiles || [], null, 2));
   const [formError, setFormError] = useState("");
-  const submit = (e: FormEvent) => {
-    e.preventDefault(); setFormError("");
+
+  const split = (value: string) => value.split(",").map((item) => item.trim()).filter(Boolean);
+  const submit = (event: FormEvent) => {
+    event.preventDefault(); setFormError("");
     try {
       const parsedEducation = JSON.parse(education);
+      const parsedWork = JSON.parse(workExperience);
       const parsedProjects = JSON.parse(projects);
-      const parsedPreferences = JSON.parse(preferences);
-      if (!Array.isArray(parsedEducation) || !Array.isArray(parsedProjects) || typeof parsedPreferences !== "object" || parsedPreferences === null) throw new Error("Education and projects must be arrays; preferences must be an object.");
-      void onSave({ full_name: name, email, location, availability, skills: skills.split(",").map((s) => s.trim()).filter(Boolean), github_url: github, linkedin_url: linkedin, education: parsedEducation, projects: parsedProjects, preferences: parsedPreferences });
-    } catch (e) { setFormError(e instanceof Error ? e.message : "Check the JSON fields."); }
+      const parsedResumeProfiles = JSON.parse(resumeProfiles);
+      if (![parsedEducation, parsedWork, parsedProjects, parsedResumeProfiles].every(Array.isArray)) {
+        throw new Error("Education, work history, projects and resume profiles must be JSON arrays.");
+      }
+      if ([puneMinimum, otherMinimum, maxAge, maxBondMonths, maxBondPenalty].some((value) => !Number.isFinite(Number(value)) || Number(value) < 0) ||
+          (experienceYears.trim() && (!Number.isFinite(Number(experienceYears)) || Number(experienceYears) < 0))) {
+        throw new Error("Experience, salary, posting age and bond limits must be non-negative numbers.");
+      }
+      const nextPreferences = {
+        ...prefs,
+        search_mode: mode,
+        preferred_roles: split(roles),
+        preferred_locations: split(locations),
+        work_modes: split(workModes.toLowerCase()),
+        minimum_monthly_inr: { Pune: Number(puneMinimum), other: Number(otherMinimum) },
+        excluded_companies: split(excluded),
+        previously_applied_companies: split(previouslyApplied),
+        max_posting_age_days: Number(maxAge),
+        max_bond_months: Number(maxBondMonths),
+        max_bond_penalty_inr: Number(maxBondPenalty),
+        allow_undisclosed_compensation: allowUndisclosedComp,
+        allow_undisclosed_bond: allowUndisclosedBond,
+        relocation_open: relocationOpen,
+        resume_profiles: parsedResumeProfiles,
+      };
+      void onSave({
+        full_name: name, email, phone, location, availability,
+        total_experience_years: experienceYears.trim() ? Number(experienceYears) : null,
+        skills: split(skills), github_url: github, linkedin_url: linkedin,
+        education: parsedEducation, work_experience: parsedWork, projects: parsedProjects,
+        preferences: nextPreferences,
+      });
+    } catch (error) { setFormError(error instanceof Error ? error.message : "Check the profile fields."); }
   };
+
   return <form className="settings-grid" onSubmit={submit}>
-    <div className="panel settings-main"><div className="panel-head"><div><h2>Candidate profile</h2><p>These details drive eligibility checks and personalised outreach.</p></div></div>
+    <div className="panel settings-main">
+      <div className="panel-head"><div><h2>Professional profile</h2><p>Complete this once; NustMail uses it for job matching and tailored outreach.</p></div></div>
       {formError && <div className="alert alert-error">{formError}</div>}
       <div className="form-grid">
         <label>Full name<input value={name} onChange={(e) => setName(e.target.value)} required /></label>
         <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
+        <label>Phone<input value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
         <label>Current location<input value={location} onChange={(e) => setLocation(e.target.value)} required /></label>
-        <label>Availability<input value={availability} onChange={(e) => setAvailability(e.target.value)} /></label>
+        <label>Availability<input value={availability} onChange={(e) => setAvailability(e.target.value)} placeholder="Immediate, 30 days, etc." /></label>
+        <label>Total relevant experience (years)<input type="number" min="0" max="60" step="0.1" value={experienceYears} onChange={(e) => setExperienceYears(e.target.value)} /></label>
         <label className="span-two">Technical skills<textarea rows={3} value={skills} onChange={(e) => setSkills(e.target.value)} /><small>Separate skills with commas.</small></label>
         <label>GitHub profile<input type="url" value={github} onChange={(e) => setGithub(e.target.value)} /></label>
         <label>LinkedIn profile<input type="url" value={linkedin} onChange={(e) => setLinkedin(e.target.value)} /></label>
-        <label className="span-two">Education (JSON array)<textarea rows={5} value={education} onChange={(e) => setEducation(e.target.value)} /></label>
-        <label className="span-two">Projects (JSON array)<textarea rows={5} value={projects} onChange={(e) => setProjects(e.target.value)} /></label>
-        <label className="span-two">Job preferences (JSON object)<textarea rows={8} value={preferences} onChange={(e) => setPreferences(e.target.value)} /><small>Role filters, locations, salary minimums, bond limits and excluded companies.</small></label>
+        <label className="span-two">Education (JSON array)<textarea rows={4} value={education} onChange={(e) => setEducation(e.target.value)} /><small>Include degree, field, institution and graduation year.</small></label>
+        <label className="span-two">Work experience (JSON array)<textarea rows={4} value={workExperience} onChange={(e) => setWorkExperience(e.target.value)} /><small>Include employer, title, dates, responsibilities and technologies where applicable.</small></label>
+        <label className="span-two">Projects (JSON array)<textarea rows={5} value={projects} onChange={(e) => setProjects(e.target.value)} /><small>Include project name, description, technologies and measurable impact.</small></label>
       </div>
-      <div className="form-footer"><span>Candidate data and matching rules are stored in the database.</span><button className="btn btn-primary" disabled={busy}>{busy ? "Saving…" : "Save profile & preferences"}</button></div>
+    </div>
+    <div className="panel settings-main">
+      <div className="panel-head"><div><h2>Opportunity preferences</h2><p>These filters belong only to this account.</p></div></div>
+      <div className="form-grid">
+        <label>Search mode<select value={mode} onChange={(e) => setMode(e.target.value)}><option value="assisted">Assisted — I choose opportunities</option><option value="automatic">Automatic — shortlist eligible opportunities</option></select><small>Automatic mode only adds recently verified eligible listings to your tracker. It never emails employers.</small></label>
+        <label>Preferred role titles<input value={roles} onChange={(e) => setRoles(e.target.value)} placeholder="Backend Developer, Software Engineer" /><small>Comma-separated. Leave blank to use default software-development roles.</small></label>
+        <label>Preferred cities<input value={locations} onChange={(e) => setLocations(e.target.value)} placeholder="Pune, Mumbai, Bengaluru" /></label>
+        <label>Work modes<input value={workModes} onChange={(e) => setWorkModes(e.target.value)} placeholder="onsite, hybrid, remote" /></label>
+        <label>Minimum monthly compensation — Pune (₹)<input type="number" min="0" value={puneMinimum} onChange={(e) => setPuneMinimum(e.target.value)} /></label>
+        <label>Minimum monthly compensation — other locations (₹)<input type="number" min="0" value={otherMinimum} onChange={(e) => setOtherMinimum(e.target.value)} /></label>
+        <label>Maximum posting age (days)<input type="number" min="0" value={maxAge} onChange={(e) => setMaxAge(e.target.value)} /><small>Use 0 to disable this filter.</small></label>
+        <label>Maximum bond duration (months)<input type="number" min="0" value={maxBondMonths} onChange={(e) => setMaxBondMonths(e.target.value)} /></label>
+        <label>Maximum bond penalty (₹)<input type="number" min="0" value={maxBondPenalty} onChange={(e) => setMaxBondPenalty(e.target.value)} /></label>
+        <label className="span-two">Excluded companies<input value={excluded} onChange={(e) => setExcluded(e.target.value)} placeholder="Companies you do not want to see" /></label>
+        <label className="span-two">Previously applied companies<input value={previouslyApplied} onChange={(e) => setPreviouslyApplied(e.target.value)} placeholder="Company A, Company B" /></label>
+        <label className="check-setting"><input type="checkbox" checked={allowUndisclosedComp} onChange={(e) => setAllowUndisclosedComp(e.target.checked)} /> Allow listings with undisclosed compensation (will require manual confirmation).</label>
+        <label className="check-setting"><input type="checkbox" checked={allowUndisclosedBond} onChange={(e) => setAllowUndisclosedBond(e.target.checked)} /> Allow listings with undisclosed bond terms (will require manual confirmation).</label>
+        <label className="check-setting"><input type="checkbox" checked={relocationOpen} onChange={(e) => setRelocationOpen(e.target.checked)} /> Open to relocation.</label>
+        <label className="span-two">Resume selection rules (JSON array)<textarea rows={4} value={resumeProfiles} onChange={(e) => setResumeProfiles(e.target.value)} /><small>Use a JSON array containing a label and matching keywords for each resume.</small></label>
+      </div>
+      <div className="form-footer"><span>Automatic mode only shortlists; human review remains required before outreach.</span><button className="btn btn-primary" disabled={busy}>{busy ? "Saving…" : "Save profile & rules"}</button></div>
     </div>
   </form>;
 }
-
 function ConsentGate({ account, onAccept, busy, error, onDeleted }: {
   account: Account; onAccept: () => Promise<void>; busy: boolean; error: string; onDeleted: () => void;
 }) {

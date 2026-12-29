@@ -7,8 +7,11 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 class ProfileUpdate(BaseModel):
     full_name: str | None = None
     email: str | None = None
+    phone: str | None = Field(default=None, max_length=40)
     location: str | None = None
     availability: str | None = None
+    total_experience_years: float | None = Field(default=None, ge=0, le=60)
+    work_experience: list[dict[str, Any]] | None = None
     education: list[dict[str, Any]] | None = None
     skills: list[str] | None = None
     projects: list[dict[str, Any]] | None = None
@@ -22,8 +25,11 @@ class ProfileRead(BaseModel):
     id: int
     full_name: str
     email: str
+    phone: str
     location: str
     availability: str
+    total_experience_years: float | None
+    work_experience: list[dict[str, Any]]
     education: list[dict[str, Any]]
     skills: list[str]
     projects: list[dict[str, Any]]
@@ -215,6 +221,7 @@ class EmailDraftRead(BaseModel):
     body: str
     status: str
     resume_attachment_required: bool
+    recommended_resume: str | None = None
     resume_filename: str | None
     approved_at: datetime | None
     sent_at: datetime | None

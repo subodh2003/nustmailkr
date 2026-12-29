@@ -293,7 +293,13 @@ def get_profile(db: Session = Depends(get_db)):
 @router.put("/profile", response_model=ProfileRead)
 def update_profile(payload: ProfileUpdate, db: Session = Depends(get_db)):
     profile = ensure_default_profile(db, current_user_id())
-    for key, value in payload.model_dump(exclude_unset=True).items():
+    changes = payload.model_dump(exclude_unset=True)
+    preferences = changes.get("preferences")
+    if preferences is not None:
+        mode = preferences.get("search_mode", "assisted") if isinstance(preferences, dict) else None
+        if mode not in {"assisted", "automatic"}:
+            raise HTTPException(status_code=422, detail="search_mode must be assisted or automatic.")
+    for key, value in changes.items():
         setattr(profile, key, str(value) if key in {"github_url", "linkedin_url"} and value else value)
     db.commit()
     db.refresh(profile)
@@ -359,8 +365,45 @@ def evaluate_one(job_id: int, db: Session = Depends(get_db)):
         for key, value in result.items():
             setattr(match, key, value)
         match.evaluated_at = datetime.now(timezone.utc)
+    if profile.preferences.get("search_mode", "assisted") == "automatic":
+        _auto_shortlist_job(db, profile, job, result)
     db.commit()
     return MatchRead(job_id=job.id, evaluated_at=match.evaluated_at, **result)
+
+
+def _auto_shortlist_job(db: Session, profile: CandidateProfile, job: JobListing, result: dict[str, Any]) -> bool:
+    """Queue a verified eligible job; never creates or sends an email."""
+    prefs = profile.preferences if isinstance(profile.preferences, dict) else {}
+    if prefs.get("search_mode", "assisted") != "automatic" or result.get("status") != "eligible":
+        return False
+    verified_at = job.last_verified_at
+    if verified_at is None:
+        return False
+    verified_at = verified_at if verified_at.tzinfo else verified_at.replace(tzinfo=timezone.utc)
+    max_hours = max(1, int(prefs.get("source_verification_max_hours", 72)))
+    if (datetime.now(timezone.utc) - verified_at.astimezone(timezone.utc)).total_seconds() > max_hours * 3600:
+        return False
+    existing = db.scalar(select(Application.id).where(
+        Application.owner_id == profile.owner_id, Application.job_id == job.id
+    ))
+    if existing is not None:
+        return False
+    active_limit = max(0, settings.free_active_application_limit)
+    active_count = db.scalar(select(func.count(Application.id)).where(
+        Application.owner_id == profile.owner_id, Application.status.notin_(["Rejected", "Closed"])
+    )) or 0
+    if active_limit == 0 or active_count >= active_limit:
+        return False
+    application = Application(owner_id=profile.owner_id, job_id=job.id, status="Shortlisted")
+    db.add(application)
+    db.flush()
+    db.add(ApplicationEvent(
+        application_id=application.id,
+        previous_status=None,
+        new_status="Shortlisted",
+        note="Automatically shortlisted because the listing passed the candidate's filters and was recently verified. No email was created or sent.",
+    ))
+    return True
 
 
 @router.post("/jobs/evaluate-all")
@@ -369,6 +412,7 @@ def evaluate_all(db: Session = Depends(get_db)):
     profiles = list(db.scalars(select(CandidateProfile))) if owner_id == "system" else [ensure_default_profile(db, owner_id)]
     jobs = list(db.scalars(select(JobListing).where(JobListing.active.is_(True))))
     evaluated = 0
+    created_shortlists = 0
     for profile in profiles:
         for job in jobs:
             result = evaluate_job(profile, job)
@@ -381,9 +425,11 @@ def evaluate_all(db: Session = Depends(get_db)):
                 for key, value in result.items():
                     setattr(match, key, value)
                 match.evaluated_at = datetime.now(timezone.utc)
+            if profile.preferences.get("search_mode", "assisted") == "automatic":
+                created_shortlists += int(_auto_shortlist_job(db, profile, job, result))
             evaluated += 1
     db.commit()
-    return {"evaluated": evaluated}
+    return {"evaluated": evaluated, "created_shortlists": created_shortlists}
 
 
 @router.get("/matches")
@@ -682,7 +728,7 @@ async def create_email_draft(job_id: int, payload: EmailDraftRequest, db: Sessio
         if contact is None or contact.company_name.lower() != job.company_name.lower():
             raise HTTPException(status_code=404, detail="Matching company contact not found.")
     try:
-        subject, body = generate_personalized_email(profile, job, research, contact)
+        subject, body, recommended_resume = generate_personalized_email(profile, job, research, contact)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except httpx.HTTPError as exc:
@@ -693,6 +739,7 @@ async def create_email_draft(job_id: int, payload: EmailDraftRequest, db: Sessio
         owner_id=owner_id, job_id=job.id, contact_id=contact.id if contact else None,
         recipient=contact.public_email if contact and contact.verified else None,
         subject=subject, body=body, status="Draft", resume_attachment_required=True,
+        recommended_resume=recommended_resume,
     )
     db.add(draft)
     db.commit()

@@ -7,14 +7,28 @@ from app.models import CandidateProfile
 DEFAULT_PROFILE = {
     "full_name": "",
     "email": "",
+    "phone": "",
     "location": "",
     "availability": "",
+    "total_experience_years": None,
+    "work_experience": [],
     "education": [],
     "skills": [],
     "projects": [],
     "github_url": "",
     "linkedin_url": "",
-    "preferences": {},
+    "preferences": {
+        "search_mode": "assisted",
+        "preferred_roles": [],
+        "preferred_locations": [],
+        "work_modes": ["onsite", "hybrid", "remote"],
+        "minimum_monthly_inr": {"default": 0},
+        "excluded_companies": [],
+        "previously_applied_companies": [],
+        "max_posting_age_days": 14,
+        "allow_undisclosed_compensation": False,
+        "allow_undisclosed_bond": False,
+    },
 }
 
 
