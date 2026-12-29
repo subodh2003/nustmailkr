@@ -109,6 +109,24 @@ export default function App() {
     catch (e) { setError(e instanceof Error ? e.message : "Evaluation failed."); }
     finally { setBusy(false); }
   }
+
+  async function discoverJobs() {
+    setBusy(true); setNotice(""); setError("");
+    try {
+      const result = await api.discoverJobs();
+      await refresh();
+      const sourceNames = result.sources.map((item) => item.source + ": " + item.status).join(" · ");
+      setNotice(
+        "Found " + result.fetched + " unique openings; added " + result.inserted +
+        "; " + result.eligible + " eligible; " + result.unclear + " need review. " + sourceNames
+      );
+      if (!result.fetched && result.sources.every((item) => item.status !== "available")) {
+        setError("The free public job sources could not be reached. Try again later or import a company board manually.");
+        setNotice("");
+      }
+    } catch (e) { setError(e instanceof Error ? e.message : "Job discovery failed."); }
+    finally { setBusy(false); }
+  }
   async function ingest(event: FormEvent) {
     event.preventDefault();
     if (!board.trim()) return;
@@ -207,7 +225,7 @@ export default function App() {
   });
   const titles: Record<Page, string> = {
     Home: "Your job search at a glance.",
-    "Find Jobs": "Bring in job listings from company career pages.",
+    "Find Jobs": "Discover openings that match your profile and preferences.",
     Shortlist: "See the roles that match your preferences.",
     Outreach: "Research companies, check contacts and prepare emails.",
     Applications: "Keep track of every opportunity you pursue.",
@@ -266,9 +284,21 @@ export default function App() {
         {error && <div className="alert alert-error">{error}</div>}
         {notice && <div className="alert alert-success">{notice}</div>}
         {loading ? <div className="panel loading">Loading workspace…</div> : <>
-          {page === "Home" && <Overview profile={profile} sourceBoards={sourceBoards} jobs={jobs} eligible={eligible} unclear={unclear} applications={applications} drafts={drafts} go={setPage} />}
+          {page === "Home" && <Overview profile={profile} jobs={jobs} eligible={eligible} unclear={unclear} applications={applications} drafts={drafts} go={setPage} />}
           {page === "Find Jobs" && <section className="stack">
-            <form className="panel job-source-form" onSubmit={ingest}>
+            <div className="panel">
+              <div className="panel-head">
+                <div><h2>Discover jobs automatically</h2><p>Search free public job sources using your saved roles, location and work-mode preferences.</p></div>
+                <button className="btn btn-primary" type="button" onClick={() => void discoverJobs()} disabled={busy}>
+                  {busy ? "Searching…" : "Discover Jobs"}
+                </button>
+              </div>
+              <p className="helper-note">No API key, credits or company board IDs required. Results are checked against your profile; missing details go to Needs a closer look, not automatic approval.</p>
+              <p className="helper-note">Sources: <a href="https://yubhub.co" target="_blank" rel="noreferrer">Data by YubHub</a> · <a href="https://jobicy.com/jobs-rss-feed" target="_blank" rel="noreferrer">Jobicy</a>. Jobicy public results link to Jobicy listings; check the employer's original posting before applying.</p>
+            </div>
+            <details className="panel advanced-source-details">
+              <summary>Advanced: import a company's career board manually</summary>
+              <form className="job-source-form" onSubmit={ingest}>
               <div className="section-intro"><div className="step-number">1</div><div><h2>Add a company's job board</h2><p>Import current openings from supported career pages. You'll need the board ID shown in the company's careers URL.</p></div></div>
               <div className="job-source-fields">
                 <label>Career platform<select value={source} onChange={(e) => setSource(e.target.value)}><option value="greenhouse">Greenhouse</option><option value="lever">Lever</option><option value="ashby">Ashby</option></select></label>
@@ -276,23 +306,24 @@ export default function App() {
                 <label>Company name<input value={companyLabel} onChange={(e) => setCompanyLabel(e.target.value)} placeholder="Company name" /></label>
               </div>
               <div className="job-source-actions"><button className="btn btn-primary" disabled={busy || !board.trim()}>{busy ? "Importing jobs…" : "Import jobs"}</button><button type="button" className="btn btn-secondary" disabled={busy || !board.trim()} onClick={() => void registerBoard()}>Save board for later</button></div>
-              <p className="helper-note">NustMail currently imports public listings from Greenhouse, Lever and Ashby. It doesn't apply to jobs automatically.</p>
-            </form>
+              <p className="helper-note">Use this only when you already know the company's Greenhouse, Lever or Ashby board ID.</p>
+              </form>
+            </details>
             <div className="panel source-board-panel">
-              <div className="panel-head"><div><h2>Your saved job boards</h2><p>{sourceBoards.length} boards saved</p></div><button className="btn btn-secondary" disabled={busy || !sourceBoards.some((item) => item.enabled)} onClick={() => void refreshBoards()}>{busy ? "Refreshing…" : "Refresh all"}</button></div>
+              <div className="panel-head"><div><h2>Your manually saved job boards</h2><p>{sourceBoards.length} boards saved</p></div><button className="btn btn-secondary" disabled={busy || !sourceBoards.some((item) => item.enabled)} onClick={() => void refreshBoards()}>{busy ? "Refreshing…" : "Refresh all"}</button></div>
               {sourceBoards.length ? <div className="source-board-list">{sourceBoards.map((item) => <div className="source-board-row" key={item.id}>
                 <div><b>{item.company_name}</b><span>{item.kind} · {item.board_key} · {item.last_fetched_at ? "Last checked " + new Date(item.last_fetched_at).toLocaleString() : "Not checked yet"}</span></div>
                 <div className="source-board-actions"><Status value={item.enabled ? "Enabled" : "Paused"} /><button className="small-btn" disabled={busy} onClick={() => void toggleBoard(item.id, !item.enabled)}>{item.enabled ? "Pause" : "Enable"}</button><button className="small-btn" disabled={busy} onClick={() => void removeBoard(item.id)}>Remove</button></div>
-              </div>)}</div> : <Empty title="No job boards saved yet" detail="Add a company job board above to start collecting openings." />}
+              </div>)}</div> : <Empty title="No manual boards saved" detail="Automatic discovery does not require you to add any company boards." />}
             </div>
-            <div className="panel table-panel"><div className="panel-head"><div><h2>Imported jobs</h2><p>{jobs.length} listings collected so far</p></div><input className="search-input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search jobs or companies…" aria-label="Search jobs or companies" /></div><JobTable jobs={visibleJobs} matches={matches} applications={applications} onApply={apply} /></div>
+            <div className="panel table-panel"><div className="panel-head"><div><h2>All discovered jobs</h2><p>{jobs.length} listings collected so far</p></div><input className="search-input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search jobs or companies…" aria-label="Search jobs or companies" /></div><JobTable jobs={visibleJobs} matches={matches} applications={applications} onApply={apply} /></div>
           </section>}
           {page === "Shortlist" && <section className="stack">
             <div className="split-head"><div><h2>Good matches</h2><p>These listings pass the filters you have confirmed.</p></div><span className="count-pill">{eligible.length} matches</span></div>
             <MatchList rows={eligible} applications={applications} onShortlist={shortlist} />
             <div className="split-head"><div><h2>Needs a closer look</h2><p>Some job details are missing. Check the original listing before deciding.</p></div><span className="count-pill muted">{unclear.length} to review</span></div>
             <MatchList rows={unclear} applications={applications} onShortlist={shortlist} />
-            {!jobs.length && <div className="panel"><Empty title="Start by adding a job board" detail="Import jobs from a company's careers page, then refresh your matches." action={() => setPage("Find Jobs")} /></div>}
+            {!jobs.length && <div className="panel"><Empty title="Discover jobs to build your shortlist" detail="Run Discover Jobs to search public sources and evaluate openings against your profile." action={() => setPage("Find Jobs")} /></div>}
           </section>}
           {page === "Outreach" && <OutreachHub
             researchRecords={research} contacts={contacts} jobs={jobs} drafts={drafts}
@@ -326,16 +357,16 @@ export default function App() {
   </div>;
 }
 
-function Overview({ profile, sourceBoards, jobs, eligible, unclear, applications, drafts, go }: { profile: Profile | null; sourceBoards: SourceBoard[]; jobs: Job[]; eligible: MatchRow[]; unclear: MatchRow[]; applications: Application[]; drafts: EmailDraft[]; go: (p: Page) => void }) {
+function Overview({ profile, jobs, eligible, unclear, applications, drafts, go }: { profile: Profile | null; jobs: Job[]; eligible: MatchRow[]; unclear: MatchRow[]; applications: Application[]; drafts: EmailDraft[]; go: (p: Page) => void }) {
   const interviews = applications.filter((a) => a.status === "Interview").length;
   const followups = applications.filter((a) => a.status === "Follow-up Due").length;
   const awaitingApproval = drafts.filter((d) => d.status === "Draft").length;
   const profileReady = Boolean(profile?.full_name && profile.location && profile.skills.length && profile.education.length);
-  const boardReady = sourceBoards.length > 0;
+  const discoveryDone = jobs.length > 0;
   const matchesReady = eligible.length + unclear.length > 0;
   const steps = [
     { title: "Complete your profile", detail: "Add your skills, education and projects.", done: profileReady, page: "Settings" as Page, action: "Edit profile" },
-    { title: "Add a company job board", detail: "Choose a company careers page to import.", done: boardReady, page: "Find Jobs" as Page, action: "Find jobs" },
+    { title: "Discover jobs", detail: "Search public job sources using your preferences.", done: discoveryDone, page: "Find Jobs" as Page, action: "Discover jobs" },
     { title: "Review your matches", detail: "Check which openings fit your preferences.", done: matchesReady, page: "Shortlist" as Page, action: "View matches" },
   ];
   const nextStep = steps.find((step) => !step.done);
@@ -372,8 +403,10 @@ function JobTable({ jobs, matches, applications, onApply }: { jobs: Job[]; match
   const applied = new Set(applications.map((a) => a.job_id));
   return jobs.length ? <div className="table-scroll"><table><thead><tr><th>ROLE / COMPANY</th><th>LOCATION</th><th>COMPENSATION</th><th>FIT</th><th>SOURCE</th><th /></tr></thead><tbody>{jobs.map((job) => {
     const match = matchMap.get(job.id);
-    return <tr key={job.id}><td><b>{job.title}</b><span className="cell-sub">{job.company_name}</span></td><td>{job.remote ? "Remote" : job.location}</td><td>{money(job.stipend_monthly_inr ?? job.salary_min_monthly_inr)}</td><td>{match ? <><b>{match.score}%</b><span className="cell-sub"><Status value={match.status} /></span></> : <span className="cell-sub">Not evaluated</span>}</td><td><a href={job.source_url} target="_blank" rel="noreferrer">Open listing ↗</a></td><td>{applied.has(job.id) ? <span className="cell-sub">Tracked</span> : <button className="small-btn" onClick={() => onApply(job.id)}>Track</button>}</td></tr>;
-  })}</tbody></table></div> : <Empty title="No jobs found" detail="Import a Greenhouse, Lever or Ashby board to discover listings." />;
+    const attribution = job.source_kind === "yubhub" ? "Data by YubHub" : job.source_kind === "jobicy" ? "Jobicy" : "";
+    const sourceLabel = job.source_kind === "jobicy" ? "View Jobicy listing ↗" : "Open listing ↗";
+    return <tr key={job.id}><td><b>{job.title}</b><span className="cell-sub">{job.company_name}</span></td><td>{job.remote ? "Remote" : job.location}</td><td>{money(job.stipend_monthly_inr ?? job.salary_min_monthly_inr)}</td><td>{match ? <><b>{match.score}%</b><span className="cell-sub"><Status value={match.status} /></span></> : <span className="cell-sub">Not evaluated</span>}</td><td><a href={job.source_url} target="_blank" rel="noreferrer">{sourceLabel}</a>{attribution && <span className="cell-sub">{attribution} · <a href={job.source_kind === "yubhub" ? "https://yubhub.co" : "https://jobicy.com"} target="_blank" rel="noreferrer">source</a></span>}</td><td>{applied.has(job.id) ? <span className="cell-sub">Tracked</span> : <button className="small-btn" onClick={() => onApply(job.id)}>Track</button>}</td></tr>;
+  })}</tbody></table></div> : <Empty title="No jobs found" detail="Use Discover Jobs to search free public job sources." />;
 }
 
 function MatchList({ rows, applications, onShortlist }: { rows: MatchRow[]; applications: Application[]; onShortlist: (id: number, status: "Shortlisted" | "Under Review") => void }) {
@@ -383,7 +416,7 @@ function MatchList({ rows, applications, onShortlist }: { rows: MatchRow[]; appl
     <h3>{job.title}</h3><p className="company-line">{job.company_name} · {job.location}</p>
     <div className="tag-row">{job.required_skills.slice(0, 4).map((s) => <span className="tag" key={s}>{s}</span>)}</div>
     <div className="reason-list">{match.reasons.slice(0, 3).map((r) => <span key={r}>• {r}</span>)}</div>
-    <div className="match-actions"><a href={job.source_url} target="_blank" rel="noreferrer">View source ↗</a>{tracked.has(job.id) ? <Status value="Tracked" /> : <button className="small-btn" onClick={() => onShortlist(job.id, match.status === "eligible" ? "Shortlisted" : "Under Review")}>{match.status === "eligible" ? "Shortlist" : "Review later"}</button>}</div>
+    <div className="match-actions"><span><a href={job.source_url} target="_blank" rel="noreferrer">{job.source_kind === "jobicy" ? "View Jobicy listing ↗" : "View source ↗"}</a>{job.source_kind === "yubhub" && <small className="cell-sub">Data by <a href="https://yubhub.co" target="_blank" rel="noreferrer">YubHub</a></small>}{job.source_kind === "jobicy" && <small className="cell-sub">Source: <a href="https://jobicy.com" target="_blank" rel="noreferrer">Jobicy</a></small>}</span>{tracked.has(job.id) ? <Status value="Tracked" /> : <button className="small-btn" onClick={() => onShortlist(job.id, match.status === "eligible" ? "Shortlisted" : "Under Review")}>{match.status === "eligible" ? "Shortlist" : "Review later"}</button>}</div>
   </article>)}</div> : <div className="panel"><Empty title="Nothing to review here" detail="Import jobs and evaluate them to populate this section." /></div>;
 }
 

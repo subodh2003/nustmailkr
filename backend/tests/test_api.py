@@ -534,3 +534,91 @@ def test_preview_uid_allowlist_is_exact_and_closed_by_default(monkeypatch):
 
     monkeypatch.setattr(settings, "preview_allowed_uids", "")
     assert not preview_uid_allowed("owner-uid")
+
+
+def test_free_public_discovery_imports_and_evaluates_jobs(client: TestClient, monkeypatch):
+    headers = {"x-test-user": "discover-owner", "x-test-email": "discover@example.test"}
+    client.get("/api/account/me", headers=headers)
+    profile = client.put("/api/profile", headers=headers, json={
+        "location": "Pune, India",
+        "total_experience_years": 0,
+        "education": [{"degree": "M.Sc. Computer Science", "institution": "SPPU"}],
+        "skills": ["Python", "FastAPI"],
+        "preferences": {
+            "search_mode": "assisted",
+            "preferred_roles": ["Backend Developer"],
+            "preferred_locations": ["Pune"],
+            "work_modes": ["onsite"],
+            "minimum_monthly_inr": {"Pune": 15000},
+            "max_posting_age_days": 14,
+            "allow_undisclosed_compensation": False,
+            "allow_undisclosed_bond": False,
+        },
+    })
+    assert profile.status_code == 200
+
+    async def fake_discovery(candidate):
+        assert candidate.location == "Pune, India"
+        return {
+            "roles_searched": ["Backend Developer"],
+            "country": "IN",
+            "sources": [{
+                "source": "YubHub", "fetched": 1, "status": "available",
+                "detail": None, "attribution": "Data by YubHub (https://yubhub.co)",
+            }],
+            "jobs": [{
+                "source_kind": "yubhub",
+                "source_board": "yubhub",
+                "external_id": "discovery-job-1",
+                "title": "Junior Backend Developer",
+                "company_name": "Example Product",
+                "location": "Pune, India",
+                "remote": False,
+                "remote_countries": [],
+                "employment_type": "Full-Time",
+                "experience_text": "Entry-level / fresher",
+                "min_experience_years": 0,
+                "education_text": "M.Sc. Computer Science",
+                "required_skills": ["Python", "FastAPI"],
+                "salary_min_monthly_inr": 25000,
+                "stipend_monthly_inr": None,
+                "compensation_disclosed": True,
+                "bond_months": 0,
+                "bond_penalty_inr": 0,
+                "published_at": datetime.now(timezone.utc),
+                "description": "Entry-level backend engineering role for graduates.",
+                "source_url": "https://careers.example.test/jobs/discovery-1",
+                "active": True,
+            }],
+        }
+
+    monkeypatch.setattr(api_module, "discover_public_jobs", fake_discovery)
+    first = client.post("/api/discovery/search", headers=headers)
+    assert first.status_code == 200
+    assert first.json()["fetched"] == 1
+    assert first.json()["inserted"] == 1
+    assert first.json()["eligible"] == 1
+
+    second = client.post("/api/discovery/search", headers=headers)
+    assert second.status_code == 200
+    assert second.json()["inserted"] == 0
+    assert second.json()["duplicates"] == 1
+    assert second.json()["eligible"] == 1
+
+    matches = client.get("/api/matches?status=eligible", headers=headers)
+    assert matches.status_code == 200
+    assert len(matches.json()) == 1
+    assert matches.json()[0]["job"]["company_name"] == "Example Product"
+
+
+def test_public_discovery_keeps_profiles_isolated(client: TestClient, monkeypatch):
+    async def fake_discovery(candidate):
+        return {"roles_searched": [], "country": None, "sources": [], "jobs": []}
+
+    monkeypatch.setattr(api_module, "discover_public_jobs", fake_discovery)
+    first = {"x-test-user": "discover-one", "x-test-email": "one@example.test"}
+    second = {"x-test-user": "discover-two", "x-test-email": "two@example.test"}
+    client.get("/api/profile", headers=first)
+    client.get("/api/profile", headers=second)
+    assert client.post("/api/discovery/search", headers=first).status_code == 200
+    assert client.get("/api/matches", headers=second).json() == []

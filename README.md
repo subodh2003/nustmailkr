@@ -90,16 +90,19 @@ Migration 0005_saas_accounts adds tenant ownership and account-consent fields. E
 
 ## Free-only behavior
 
-- No owner-paid OpenAI dependency exists in this code path.
-- Email drafts are generated locally from the user's saved profile and company research using a template.
+- Public job discovery uses no-key public endpoints only. The integration never sends a commercial Jobicy key or calls a credit-metered API.
+- Email drafts are generated from the user's saved profile and company research using a deterministic template by default.
+- Optional local email polishing uses Ollama only when `OLLAMA_BASE_URL` points to a loopback address on the same machine as the backend. The model runs locally; no hosted AI provider is called. If Ollama is disabled, unavailable or returns invalid output, the template draft is retained.
+- Job-description AI extraction is not enabled yet; requirements are taken only from structured source fields until a separately tested local extractor is added.
 - Gmail sends use the user's own connected Gmail account; Google applies its account/project quotas.
-- Cloud AI remains unavailable until a free provider is selected and per-account plus global usage counters are implemented. AI limits default to zero (disabled).
-- Do not configure a paid plan or billing profile without explicit owner approval.
+- Hosted/cloud AI remains disabled. AI usage limits default to zero.
+- Do not configure a paid plan or billing profile.
 
 ## Local development
 
 1. Copy .env.example to .env.
-2. Start PostgreSQL with docker compose up -d db, or use DATABASE_URL=sqlite:///./jobs.db.
+2. For optional local email polishing, install Ollama on the same machine that runs the backend, pull a model (for example `ollama pull qwen2.5:3b`), and set `OLLAMA_BASE_URL=http://127.0.0.1:11434`. Leave it blank to use templates. This local-only setting is intentionally restricted to loopback HTTP addresses; it will not connect a Render-hosted backend to Ollama on a user's laptop.
+3. Start PostgreSQL with docker compose up -d db, or use DATABASE_URL=sqlite:///./jobs.db.
 3. Install and migrate backend:
 
     python -m venv .venv

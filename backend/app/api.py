@@ -27,6 +27,7 @@ from app.schemas import (
 from app.seed import ensure_default_profile
 from app.core.config import settings
 from app.services.email_generation import generate_personalized_email
+from app.services.discovery import discover_public_jobs
 from app.services.matching import ALLOWED_STATUSES, evaluate_job
 from app.services.sources import fetch_ashby, fetch_greenhouse, fetch_lever, parse_datetime
 
@@ -430,6 +431,70 @@ def evaluate_all(db: Session = Depends(get_db)):
             evaluated += 1
     db.commit()
     return {"evaluated": evaluated, "created_shortlists": created_shortlists}
+
+
+@router.post("/discovery/search")
+async def discover_jobs(db: Session = Depends(get_db)):
+    """Find public openings using free, no-key sources and evaluate the current user's rules."""
+    profile = ensure_default_profile(db, current_user_id())
+    result = await discover_public_jobs(profile)
+    now = datetime.now(timezone.utc)
+    inserted = duplicates = evaluated = created_shortlists = 0
+    counts = {"eligible": 0, "unclear": 0, "rejected": 0}
+
+    for item in result["jobs"]:
+        source_key = f"{item['source_kind']}:{item['external_id']}"
+        job = db.scalar(select(JobListing).where(
+            (JobListing.source_key == source_key) | (JobListing.source_url == item["source_url"])
+        ))
+        if job is None:
+            job = JobListing(source_key=source_key, last_verified_at=now, **item)
+            db.add(job)
+            db.flush()
+            inserted += 1
+        else:
+            duplicates += 1
+            if job.source_kind == item["source_kind"]:
+                for key, value in item.items():
+                    if key in {"required_skills", "remote_countries"} and not value and getattr(job, key):
+                        continue
+                    if key in {"salary_min_monthly_inr", "stipend_monthly_inr", "published_at",
+                               "min_experience_years", "bond_months", "bond_penalty_inr"} and value is None:
+                        continue
+                    setattr(job, key, value)
+            job.active = True
+            job.last_verified_at = now
+
+        match_result = evaluate_job(profile, job)
+        match = db.scalar(select(JobMatch).where(
+            JobMatch.profile_id == profile.id, JobMatch.job_id == job.id
+        ))
+        if match is None:
+            match = JobMatch(profile_id=profile.id, job_id=job.id, **match_result)
+            db.add(match)
+        else:
+            for key, value in match_result.items():
+                setattr(match, key, value)
+            match.evaluated_at = now
+        if match_result["status"] in counts:
+            counts[match_result["status"]] += 1
+        preferences = profile.preferences if isinstance(profile.preferences, dict) else {}
+        if preferences.get("search_mode", "assisted") == "automatic":
+            created_shortlists += int(_auto_shortlist_job(db, profile, job, match_result))
+        evaluated += 1
+
+    db.commit()
+    return {
+        "roles_searched": result["roles_searched"],
+        "country": result["country"],
+        "sources": result["sources"],
+        "fetched": len(result["jobs"]),
+        "inserted": inserted,
+        "duplicates": duplicates,
+        "evaluated": evaluated,
+        **counts,
+        "created_shortlists": created_shortlists,
+    }
 
 
 @router.get("/matches")

@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     free_active_application_limit: int = 50
     free_account_resume_storage_limit_bytes: int = 26214400
     global_ai_daily_limit: int = 0
+    ollama_base_url: str = ""
+    ollama_model: str = "qwen2.5:3b"
+    ollama_timeout_seconds: int = 30
     app_secret_key: str | None = None
     token_encryption_key: str | None = None
     google_client_id: str | None = None
