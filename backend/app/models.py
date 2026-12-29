@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, JSON, LargeBinary, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -161,6 +161,8 @@ class EmailDraft(Base):
     body: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(32), default="Draft")
     resume_attachment_required: Mapped[bool] = mapped_column(Boolean, default=True)
+    resume_filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    resume_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -192,3 +194,10 @@ class IntegrationAccount(Base):
     token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     scopes: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class OAuthState(Base):
+    __tablename__ = "oauth_states"
+
+    state_nonce: Mapped[str] = mapped_column(String(96), primary_key=True)
+    expires_at_epoch: Mapped[float] = mapped_column(Float)

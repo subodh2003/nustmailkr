@@ -1,5 +1,5 @@
 import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
-import { api, Application, Contact, EmailDraft, GmailStatus, Job, MatchRow, Profile, Research } from "./api";
+import { api, setApiAccessToken, Application, Contact, EmailDraft, GmailStatus, Job, MatchRow, Profile, Research } from "./api";
 
 type Page = "Overview" | "Discover Jobs" | "Shortlisted" | "Company Research" | "Recruiter Contacts" | "Email Drafts" | "Applications" | "Settings";
 const pages: Page[] = ["Overview", "Discover Jobs", "Shortlisted", "Company Research", "Recruiter Contacts", "Email Drafts", "Applications", "Settings"];
@@ -13,6 +13,7 @@ function Status({ value }: { value: string }) {
 }
 
 export default function App() {
+  const [accessKey, setAccessKey] = useState(() => sessionStorage.getItem("nustmailkr_access_key") ?? "");
   const [page, setPage] = useState<Page>("Overview");
   const [profile, setProfile] = useState<Profile | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -42,7 +43,19 @@ export default function App() {
       setError(e instanceof Error ? e.message : "Could not load the workspace.");
     } finally { setLoading(false); }
   }
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => {
+    setApiAccessToken(accessKey || null);
+    if (accessKey) void refresh();
+    else setLoading(false);
+  }, [accessKey]);
+
+  useEffect(() => {
+    const gmailResult = new URLSearchParams(window.location.search).get("gmail");
+    if (gmailResult) {
+      setNotice(gmailResult === "connected" ? "Gmail account connected." : "Gmail connection failed. Check OAuth settings and try again.");
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  }, []);
 
   const eligible = useMemo(() => matches.filter((row) => row.match.status === "eligible"), [matches]);
   const unclear = useMemo(() => matches.filter((row) => row.match.status === "unclear"), [matches]);
@@ -112,6 +125,13 @@ export default function App() {
     Settings: "Keep your candidate profile and matching rules up to date.",
   };
 
+  if (!accessKey) {
+    return <AccessGate onUnlock={(key) => {
+      sessionStorage.setItem("nustmailkr_access_key", key);
+      setAccessKey(key);
+    }} />;
+  }
+
   return <div className="app-shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark">J</div><div><b>Jobspace</b><small>PERSONAL WORKSPACE</small></div></div>
@@ -128,7 +148,7 @@ export default function App() {
     </aside>
 
     <main className="main-content">
-      <header className="topbar"><div className="crumb">Workspace <span>/</span> {page}</div><div className="top-actions"><span className="today-label">Candidate workspace</span><button className="icon-btn" onClick={() => void refresh()} title="Refresh">↻</button></div></header>
+      <header className="topbar"><div className="crumb">Workspace <span>/</span> {page}</div><div className="top-actions"><span className="today-label">Candidate workspace</span><button className="icon-btn" onClick={() => void refresh()} title="Refresh">↻</button><button className="small-btn" onClick={() => { sessionStorage.removeItem("nustmailkr_access_key"); setApiAccessToken(null); setAccessKey(""); setProfile(null); setError(""); }}>Lock</button></div></header>
       <div className="page-wrap">
         <div className="page-heading"><div><div className="eyebrow">JOB SEARCH AUTOMATION</div><h1>{page}</h1><p>{titles[page]}</p></div>
           <div className="heading-actions">{page !== "Settings" && <button className="btn btn-primary" onClick={() => void evaluate()} disabled={busy}>{busy ? "Working…" : "↻  Re-evaluate jobs"}</button>}</div>
@@ -425,6 +445,19 @@ function ProfileSettings({ profile, onSave, busy }: { profile: Profile; onSave: 
       <div className="form-footer"><span>Candidate data and matching rules are stored in the database.</span><button className="btn btn-primary" disabled={busy}>{busy ? "Saving…" : "Save profile & preferences"}</button></div>
     </div>
   </form>;
+}
+
+function AccessGate({ onUnlock }: { onUnlock: (key: string) => void }) {
+  const [key, setKey] = useState("");
+  return <div className="login-shell">
+    <form className="panel login-panel" onSubmit={(event) => { event.preventDefault(); if (key.trim()) onUnlock(key.trim()); }}>
+      <div className="brand"><div className="brand-mark">J</div><div><b>Jobspace</b><small>PRIVATE WORKSPACE</small></div></div>
+      <h1>Unlock your workspace</h1>
+      <p>Enter the private access key configured for the backend. It stays in this browser tab only.</p>
+      <label>Workspace access key<input type="password" value={key} onChange={(event) => setKey(event.target.value)} autoComplete="current-password" required /></label>
+      <button className="btn btn-primary" type="submit" disabled={!key.trim()}>Unlock</button>
+    </form>
+  </div>;
 }
 
 function Empty({ title, detail, action }: { title: string; detail: string; action?: () => void }) {

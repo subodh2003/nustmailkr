@@ -215,6 +215,7 @@ class EmailDraftRead(BaseModel):
     body: str
     status: str
     resume_attachment_required: bool
+    resume_filename: str | None
     approved_at: datetime | None
     sent_at: datetime | None
     created_at: datetime

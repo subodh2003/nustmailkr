@@ -1,101 +1,89 @@
 # Job Search & Outreach Platform
 
-Personal-first job discovery, eligibility screening, company research and application outreach. This is a modular foundation; integrations that need external accounts remain opt-in and are never represented as connected until configured.
+A single-user workspace for discovering fresher software-development roles, checking fit against a candidate profile, researching product companies, preparing evidence-based outreach and tracking applications.
 
-## Implemented
+## Current features
 
-- FastAPI backend with SQLAlchemy persistence, PostgreSQL/SQLite configuration and Alembic migrations.
-- Editable candidate profile including education, skills, projects, links and matching preferences.
-- Public job-board adapters for Greenhouse, Lever and Ashby; duplicate protection, source refresh times and active/inactive tracking.
-- Rule-based match score (0–100), skill gaps, reasons and separate eligible / unclear / rejected states. Missing experience, degree or remote-from-India information is not silently treated as eligible.
-- Conservative checks for role type, experience, education, location, remote eligibility, compensation, bonds and excluded employers.
-- Evidence-linked company research records. Facts are manually entered with source URLs; the app does not claim to autonomously verify internal company information.
-- Recruiter/contact records with evidence URLs and a manual verification step. No guessed email patterns; unverified contacts cannot be used as approved email recipients.
-- OpenAI-powered personalised email draft generation from the candidate profile, job listing and stored company research. Drafts are editable.
-- Explicit draft approval state. Approval does not send email; resume attachment remains a send-time requirement.
-- Application tracking, status history and follow-up records.
-- React, TypeScript, Vite and Tailwind dashboard for overview, job discovery, shortlist review, company research, contacts, email drafts, applications and editable candidate settings.
-- Docker Compose services for PostgreSQL, Redis, API and frontend; GitHub Actions checks for backend and frontend.
+- FastAPI, SQLAlchemy, PostgreSQL/SQLite and Alembic.
+- Candidate profile and editable job preferences.
+- Public Greenhouse, Lever and Ashby board ingestion with deduplication and re-verification.
+- Deterministic role, experience, education, location, India-remote, salary and bond screening; unknown eligibility stays unclear.
+- Evidence-linked company research and recruiter contacts. Contacts must be manually verified before their email can be approved.
+- OpenAI-generated, editable outreach drafts using saved candidate/project and company context.
+- Gmail OAuth, encrypted token storage, PDF resume attachment (5 MB maximum), explicit approval before send, and sent-thread reply sync.
+- Application status history and follow-up records.
+- React/TypeScript dashboard with a private workspace access-key screen.
 
-## Not implemented / integration limits
+## Free deployment
 
-- Company research and recruiter discovery are not autonomous web crawlers. Add only publicly documented facts and professional contacts with evidence links.
-- Gmail OAuth, draft sync, message sending, reply sync and email history from Gmail are not connected yet. No email is sent by this application.
-- Celery/Redis services are included in the runtime, but scheduled discovery and follow-up jobs are not wired yet.
-- Multi-user authentication and authorization are not implemented. Run only on a trusted local machine/network; do not expose this service publicly.
-- Some job boards do not expose salary, degree or experience fields through their public endpoints. These are not fabricated; use the original job description and mark unclear listings for review.
+GitHub stores the source and runs CI. GitHub Pages only serves static files; it cannot run the FastAPI API or database. The included `render.yaml` configures a free Render static frontend and free Render API, with Neon Free PostgreSQL for persistent data.
 
-## Quick start with Docker
+Free tiers have limits: Render's free API sleeps after 15 minutes without inbound traffic and can take about a minute to wake. Render's free Postgres expires after 30 days, so do **not** use it for this app's database. Neon Free currently includes 1 GB storage per project and 100 compute-hours per month. Provider limits can change; check current dashboards before deployment.
 
-1. Copy \`.env.example\` to \`.env\`.
-2. Add your OpenAI API key to \`.env\` only when you want to generate drafts.
-3. Run \`docker compose up --build\`.
-4. Open the dashboard at http://localhost:5173 and API docs at http://localhost:8000/docs.
+### Deploy steps
 
-The database is persisted in the \`postgres_data\` Docker volume.
+1. Push this repository to GitHub and connect it to Render using **New → Blueprint**. Select this repository and deploy the services in `render.yaml`.
+2. Create a Neon Free project. Set its PostgreSQL connection string as `DATABASE_URL` on the Render API service. The app normalizes `postgres://` and `postgresql://` URLs to the psycopg 3 SQLAlchemy driver.
+3. Set `APP_ACCESS_TOKEN` to a long random secret. Generate one locally with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. This is the key entered on the frontend unlock screen; never commit it.
+4. Set `TOKEN_ENCRYPTION_KEY` to a Fernet key generated with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
+5. Add `OPENAI_API_KEY` for AI email draft generation.
+6. For Gmail, create a Google OAuth Web application, enable the Gmail API, and add this authorised redirect URI: `https://nustmailkr-api.onrender.com/api/integrations/gmail/callback`. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on the API service. Keep `GOOGLE_REDIRECT_URI`, `FRONTEND_URL` and `CORS_ORIGINS` aligned with the actual Render service URLs if Render assigns different hostnames.
+7. Open the frontend URL, enter `APP_ACCESS_TOKEN`, save source-backed company research, verify recruiter contact details, review the generated email, attach a PDF resume, approve, then explicitly send.
+
+The access key is held in browser `sessionStorage` for the active tab only. Rotate it by changing `APP_ACCESS_TOKEN` on Render and re-entering the key in the browser. Never expose the API without the access key.
+
+### Free-tier behaviour
+
+- The frontend is a static site on a provider CDN.
+- The API runs on Render Free and sleeps after 15 minutes idle; the first request after sleep can take around one minute.
+- Neon Free is used instead of Render Postgres because Render's free Postgres expires after 30 days.
+- Resume PDFs and Gmail tokens are stored in Postgres; Gmail tokens are Fernet-encrypted.
+- No paid database, Redis instance, persistent disk or background worker is needed for the current feature set.
 
 ## Local development
 
-Backend:
+1. Copy `.env.example` to `.env`.
+2. Start PostgreSQL with `docker compose up -d db`, or set `DATABASE_URL=sqlite:///./jobs.db`.
+3. Install backend dependencies and run migrations:
 
-\`\`\`bash
+```bash
 python -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
-cp .env.example .env
 export PYTHONPATH=backend
 alembic upgrade head
 uvicorn app.main:app --app-dir backend --reload
-\`\`\`
+```
 
-Frontend (in another terminal):
+4. In another terminal:
 
-\`\`\`bash
+```bash
 cd frontend
 npm install
 npm run dev
-\`\`\`
+```
 
-Set \`VITE_API_BASE_URL\` when the API is not at \`http://localhost:8000/api\`.
+Set `VITE_API_BASE_URL` if the API is not at `http://localhost:8000/api`. Local development does not require the production access-key middleware.
 
 ## Job-board discovery
 
-Enter a company board slug from its careers page in Discover Jobs:
+Enter a board slug from an employer's careers page:
 
-- Greenhouse: \`POST /api/sources/greenhouse/{board_slug}/ingest\`
-- Lever: \`POST /api/sources/lever/{site_slug}/ingest\`
-- Ashby: \`POST /api/sources/ashby/{board_name}/ingest\`
+- `POST /api/sources/greenhouse/{board_slug}/ingest`
+- `POST /api/sources/lever/{site_slug}/ingest`
+- `POST /api/sources/ashby/{board_name}/ingest`
 
-You can set the display company name as an optional \`company_name\` query parameter. The app uses public board endpoints, does not scrape sites that disallow access, and never fabricates records. A source refresh updates verification timestamps and marks previously imported jobs absent from the returned board as inactive. This is a source-feed check, not a manual confirmation from the employer.
+The app uses public board endpoints, does not fabricate job records and marks previously imported listings inactive when a board refresh no longer returns them. Public board data often omits salary, degree or experience requirements; those listings remain unclear until a human reviews the original description.
 
-## Company research and contacts
+## Gmail safety
 
-Add product descriptions, documented technology stack, recent initiatives and one or more public source URLs in Company Research. Only saved research is supplied to the email generator. Add professional recruiter contacts with an evidence URL. New contact records start unverified; review the evidence before marking an email verified. No email guessing is performed.
+Gmail requests `gmail.send`, `gmail.readonly`, `openid` and `email`. OAuth state is signed, short-lived and single-use. Access and refresh tokens are encrypted at rest. Sending requires an explicitly approved draft, a contact whose public email has been manually verified, and a PDF resume uploaded to the draft. A network timeout leaves the draft in `Sending` so it cannot be resent accidentally; check Gmail before taking recovery action.
 
-## Email drafts
+## Tests
 
-Configure \`OPENAI_API_KEY\` and optionally \`OPENAI_MODEL\` in the backend environment. Generate a draft only after storing company research. The draft includes candidate project relevance, GitHub/LinkedIn, immediate availability and relocation/compensation instructions from the profile and listing. Review and edit every email. Approval only changes the internal draft status; Gmail sending and resume attachment are not implemented.
-
-## Tests and checks
-
-\`\`\`bash
+```bash
 ruff check backend
+alembic upgrade head
 pytest
-cd frontend && npm run build
-\`\`\`
-
-## Security notes
-
-Secrets belong in \`.env\`, never frontend variables or source control. The current build is single-user without authentication; do not expose it publicly. Gmail credentials are not stored because Gmail OAuth has not been implemented. Use a strong PostgreSQL password before deploying beyond local development.
-
-
-## Gmail OAuth setup
-
-1. In Google Cloud Console, create a Web application OAuth client and enable the Gmail API.
-2. Add `http://localhost:8000/api/integrations/gmail/callback` as an authorised redirect URI.
-3. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `APP_SECRET_KEY` and `TOKEN_ENCRYPTION_KEY` in `.env`.
-4. Generate `APP_SECRET_KEY` with `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
-5. Generate the Fernet key with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
-6. Open Settings → Gmail integration → Connect Gmail and complete Google's consent screen.
-
-Tokens are encrypted at rest. The integration requests Gmail send and read-only scopes. Review and edit every generated email, verify the recipient's public evidence, upload a PDF resume (maximum 10 MB), and approve before pressing the separate **Send approved email** action. Approval alone never sends. Use **Sync Gmail replies** in Settings to record incoming thread replies.
+cd frontend && npm install && npm run build
+```

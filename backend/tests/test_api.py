@@ -8,6 +8,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.api import router
+from app.gmail_api import router as gmail_router
 from app.db import Base, get_db
 import app.models  # noqa: F401
 
@@ -31,6 +32,7 @@ def client() -> Generator[TestClient, None, None]:
 
     app = FastAPI()
     app.include_router(router)
+    app.include_router(gmail_router, prefix="/api")
     app.dependency_overrides[get_db] = override_db
     with TestClient(app) as test_client:
         yield test_client
@@ -119,3 +121,9 @@ def test_company_research_requires_source_url(client: TestClient):
     })
     assert response.status_code == 201
     assert response.json()["source_urls"] == ["https://example.test/about"]
+
+
+def test_gmail_status_is_explicit_when_not_configured(client: TestClient):
+    response = client.get("/api/integrations/gmail/status")
+    assert response.status_code == 200
+    assert response.json() == {"configured": False, "connected_accounts": []}

@@ -1,4 +1,9 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000/api";
+let accessToken: string | null = null;
+
+export function setApiAccessToken(token: string | null) {
+  accessToken = token;
+}
 
 export type Profile = {
   id: number; full_name: string; email: string; location: string; availability: string;
@@ -34,12 +39,16 @@ export type GmailStatus = { configured: boolean; connected_accounts: string[] };
 export type EmailDraft = {
   id: number; job_id: number; contact_id: number | null; recipient: string | null;
   subject: string; body: string; status: string; resume_attachment_required: boolean; resume_filename: string | null;
-  approved_at: string | null; sent_at: string | null; created_at: string;
+  approved_at: string | null; sent_at: string | null; resume_filename: string | null; created_at: string;
 };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(API_BASE + path, {
-    ...init, headers: { "Content-Type": "application/json", ...init?.headers },
+    ...init, headers: {
+      "Content-Type": "application/json",
+      ...(accessToken ? { Authorization: "Bearer " + accessToken } : {}),
+      ...init?.headers,
+    },
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null);
@@ -81,7 +90,11 @@ export const api = {
   uploadResume: async (id: number, file: File) => {
     const data = new FormData();
     data.append("file", file);
-    const response = await fetch(API_BASE + "/email-drafts/" + id + "/resume", { method: "POST", body: data });
+    const response = await fetch(API_BASE + "/email-drafts/" + id + "/resume", {
+      method: "POST",
+      headers: accessToken ? { Authorization: "Bearer " + accessToken } : {},
+      body: data,
+    });
     if (!response.ok) {
       const body = await response.json().catch(() => null);
       throw new Error(body?.detail ?? "Resume upload failed (" + response.status + ")");

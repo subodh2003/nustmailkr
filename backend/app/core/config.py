@@ -8,7 +8,11 @@ class Settings(BaseSettings):
     app_name: str = "Job Search Platform"
     database_url: str = "sqlite:///./jobs.db"
     cors_origins: str = "http://localhost:5173"
+    frontend_url: str = "http://localhost:5173"
     redis_url: str = "redis://localhost:6379/0"
+    app_access_token: str | None = None
+    app_secret_key: str | None = None
+    token_encryption_key: str | None = None
     openai_api_key: str | None = None
     openai_model: str = "gpt-4.1-mini"
     google_client_id: str | None = None
@@ -20,6 +24,15 @@ class Settings(BaseSettings):
     @property
     def allowed_origins(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def sqlalchemy_database_url(self) -> str:
+        url = self.database_url
+        if url.startswith("postgres://"):
+            return url.replace("postgres://", "postgresql+psycopg://", 1)
+        if url.startswith("postgresql://"):
+            return url.replace("postgresql://", "postgresql+psycopg://", 1)
+        return url
 
 
 @lru_cache
