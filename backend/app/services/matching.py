@@ -42,7 +42,7 @@ def evaluate_job(profile: CandidateProfile, job: JobListing) -> dict[str, Any]:
         reasons.append("Role is excluded by the candidate's software-development preferences.")
     elif not any(token in title for token in (
         "software engineer", "software developer", "backend", "systems engineer",
-        "python developer", "c developer", "c c developer", "infrastructure engineer",
+        "python developer", "c developer", "c c developer", "c c++ developer", "c++ developer", "infrastructure engineer",
         "networking engineer",
     )):
         hard_reject = True

@@ -53,7 +53,7 @@ def test_unclear_experience_or_education_never_becomes_eligible():
 
 
 def test_remote_roles_without_india_eligibility_are_unclear():
-    result = evaluate_job(profile(), job(remote=True, remote_countries=[], location="Remote"))
+    result = evaluate_job(profile(), job(remote=True, remote_countries=[], location="Remote", salary_min_monthly_inr=35000))
     assert result["status"] == "unclear"
 
 
