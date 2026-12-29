@@ -140,35 +140,44 @@ def list_matches(
     ]
 
 
-@router.post("/sources/{kind}/{board_key}/ingest", response_model=IngestResult)
-async def ingest_jobs(
-    kind: str,
-    board_key: str,
-    company_name: str | None = Query(default=None, max_length=240),
-    db: Session = Depends(get_db),
-):
+SUPPORTED_FETCHERS = {
+    "greenhouse": fetch_greenhouse,
+    "lever": fetch_lever,
+    "ashby": fetch_ashby,
+}
+
+
+def _validate_board(kind: str, board_key: str) -> None:
+    if kind not in SUPPORTED_FETCHERS:
+        raise HTTPException(status_code=400, detail="Supported sources: greenhouse, lever, ashby.")
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,120}", board_key):
         raise HTTPException(status_code=422, detail="Board key contains unsupported characters.")
-    fetchers = {"greenhouse": fetch_greenhouse, "lever": fetch_lever, "ashby": fetch_ashby}
-    fetcher = fetchers.get(kind)
-    if fetcher is None:
-        raise HTTPException(status_code=400, detail="Supported sources: greenhouse, lever, ashby.")
+
+
+async def _ingest_board(
+    kind: str, board_key: str, company_label: str, db: Session
+) -> IngestResult:
+    _validate_board(kind, board_key)
     try:
-        fetched = await fetcher(board_key)
+        fetched = await SUPPORTED_FETCHERS[kind](board_key)
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Source fetch failed: {type(exc).__name__}") from exc
 
-    company_label = company_name.strip() if company_name and company_name.strip() else board_key
     source = db.scalar(select(JobSource).where(JobSource.kind == kind, JobSource.board_key == board_key))
     if source is None:
         source = JobSource(kind=kind, board_key=board_key, company_name=company_label)
         db.add(source)
     else:
         source.company_name = company_label
+
     now = datetime.now(timezone.utc)
     source.last_fetched_at = now
     inserted = duplicates = skipped = 0
-    fetched_ids = {str(item.get("external_id", "")) for item in fetched}
+    fetched_ids = {
+        str(item.get("external_id", ""))
+        for item in fetched
+        if item.get("external_id") and item.get("source_url")
+    }
     for item in fetched:
         if not item.get("source_url") or not item.get("external_id"):
             skipped += 1
@@ -184,8 +193,11 @@ async def ingest_jobs(
             existing.company_name = company_label
             existing.location = item["location"]
             existing.description = item["description"]
+            existing.employment_type = item.get("employment_type")
+            existing.published_at = parse_datetime(item.get("published_at"))
             duplicates += 1
             continue
+
         location = item["location"]
         remote = "remote" in location.lower()
         remote_countries = ["India"] if remote and "india" in location.lower() else []
@@ -198,6 +210,7 @@ async def ingest_jobs(
             published_at=parse_datetime(item.get("published_at")), active=True, last_verified_at=now,
         ))
         inserted += 1
+
     known_jobs = list(db.scalars(select(JobListing).where(
         JobListing.source_kind == kind, JobListing.source_board == board_key
     )))
@@ -206,8 +219,87 @@ async def ingest_jobs(
             known.active = False
             known.last_verified_at = now
     db.commit()
-    return IngestResult(source=kind, fetched=len(fetched), inserted=inserted,
-                        duplicates=duplicates, skipped=skipped)
+    return IngestResult(
+        source=kind, fetched=len(fetched), inserted=inserted,
+        duplicates=duplicates, skipped=skipped,
+    )
+
+
+@router.get("/sources", response_model=list[JobSourceRead])
+def list_sources(db: Session = Depends(get_db)):
+    return list(db.scalars(select(JobSource).order_by(JobSource.company_name.asc())))
+
+
+@router.post("/sources", response_model=JobSourceRead, status_code=201)
+def register_source(payload: JobSourceCreate, db: Session = Depends(get_db)):
+    _validate_board(payload.kind, payload.board_key)
+    source = db.scalar(select(JobSource).where(
+        JobSource.kind == payload.kind, JobSource.board_key == payload.board_key
+    ))
+    if source is None:
+        source = JobSource(
+            kind=payload.kind, board_key=payload.board_key,
+            company_name=payload.company_name.strip() or payload.board_key,
+            enabled=payload.enabled,
+        )
+        db.add(source)
+    else:
+        source.company_name = payload.company_name.strip() or payload.board_key
+        source.enabled = payload.enabled
+    db.commit()
+    db.refresh(source)
+    return source
+
+
+@router.patch("/sources/{source_id}", response_model=JobSourceRead)
+def update_source(source_id: int, payload: JobSourceUpdate, db: Session = Depends(get_db)):
+    source = db.get(JobSource, source_id)
+    if source is None:
+        raise HTTPException(status_code=404, detail="Job board not found.")
+    if payload.enabled is not None:
+        source.enabled = payload.enabled
+    db.commit()
+    db.refresh(source)
+    return source
+
+
+@router.post("/sources/{kind}/{board_key}/ingest", response_model=IngestResult)
+async def ingest_jobs(
+    kind: str,
+    board_key: str,
+    company_name: str | None = Query(default=None, max_length=240),
+    db: Session = Depends(get_db),
+):
+    company_label = company_name.strip() if company_name and company_name.strip() else board_key
+    return await _ingest_board(kind, board_key, company_label, db)
+
+
+@router.post("/sources/refresh")
+async def refresh_registered_sources(db: Session = Depends(get_db)):
+    sources = list(db.scalars(
+        select(JobSource).where(JobSource.enabled.is_(True)).order_by(JobSource.id.asc())
+    ))
+    results = []
+    for source in sources:
+        try:
+            summary = await _ingest_board(
+                source.kind, source.board_key, source.company_name, db
+            )
+            results.append({
+                "source_id": source.id, "company_name": source.company_name,
+                "status": "success", **summary.model_dump(),
+            })
+        except HTTPException as exc:
+            db.rollback()
+            results.append({
+                "source_id": source.id, "company_name": source.company_name,
+                "status": "failed", "detail": exc.detail,
+            })
+    return {
+        "refreshed": sum(item["status"] == "success" for item in results),
+        "failed": sum(item["status"] == "failed" for item in results),
+        "results": results,
+    }
 
 
 @router.post("/companies/research", response_model=CompanyResearchRead, status_code=201)
