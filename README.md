@@ -29,6 +29,7 @@ Free tiers have limits: Render's free API sleeps after 15 minutes without inboun
 5. Add `OPENAI_API_KEY` for AI email draft generation.
 6. For Gmail, create a Google OAuth Web application, enable the Gmail API, and add this authorised redirect URI: `https://nustmailkr-api.onrender.com/api/integrations/gmail/callback`. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on the API service. Keep `GOOGLE_REDIRECT_URI`, `FRONTEND_URL` and `CORS_ORIGINS` aligned with the actual Render service URLs if Render assigns different hostnames.
 7. Open the frontend URL, enter `APP_ACCESS_TOKEN`, save source-backed company research, verify recruiter contact details, review the generated email, attach a PDF resume, approve, then explicitly send.
+8. In GitHub **Settings → Secrets and variables → Actions**, add repository variable `API_BASE_URL` with the API root, for example `https://nustmailkr-api.onrender.com/api`, and repository secret `WORKSPACE_ACCESS_TOKEN` with the exact same value as `APP_ACCESS_TOKEN`. Do not put the access token in a variable or commit it. After this pull request is merged into the repository's default branch, `.github/workflows/daily-discovery.yml` runs every day at 09:00 India time; you can also start it from **Actions → Daily job-board refresh → Run workflow**.
 
 The access key is held in browser `sessionStorage` for the active tab only. Rotate it by changing `APP_ACCESS_TOKEN` on Render and re-entering the key in the browser. Never expose the API without the access key.
 
@@ -38,7 +39,7 @@ The access key is held in browser `sessionStorage` for the active tab only. Rota
 - The API runs on Render Free and sleeps after 15 minutes idle; the first request after sleep can take around one minute.
 - Neon Free is used instead of Render Postgres because Render's free Postgres expires after 30 days.
 - Resume PDFs and Gmail tokens are stored in Postgres; Gmail tokens are Fernet-encrypted.
-- No paid database, Redis instance, persistent disk or background worker is needed for the current feature set.
+- GitHub Actions refreshes registered job boards once daily at 09:00 India time using the saved board registry. This avoids a paid worker, Redis instance or persistent disk. The scheduled workflow runs from the repository's default branch after this PR is merged.
 
 ## Local development
 
@@ -67,11 +68,13 @@ Set `VITE_API_BASE_URL` if the API is not at `http://localhost:8000/api`. Local 
 
 ## Job-board discovery
 
-Enter a board slug from an employer's careers page:
+Enter a board slug from an employer's careers page, then select **Save board** to register it for the daily GitHub Actions refresh. **Import now** fetches immediately and also registers that board. Boards can be paused from the dashboard:
 
 - `POST /api/sources/greenhouse/{board_slug}/ingest`
 - `POST /api/sources/lever/{site_slug}/ingest`
 - `POST /api/sources/ashby/{board_name}/ingest`
+- `GET /api/sources` and `POST /api/sources` manage saved boards.
+- `POST /api/sources/refresh` refreshes every enabled board and reports individual failures without stopping the other imports.
 
 The app uses public board endpoints, does not fabricate job records and marks previously imported listings inactive when a board refresh no longer returns them. Public board data often omits salary, degree or experience requirements; those listings remain unclear until a human reviews the original description.
 
