@@ -248,3 +248,22 @@ class JobSourceRead(BaseModel):
     company_name: str
     enabled: bool
     last_fetched_at: datetime | None
+
+
+class AccountConsent(BaseModel):
+    accept_terms: bool
+    accept_privacy: bool
+
+
+class AccountRead(BaseModel):
+    uid: str
+    email: str
+    email_verified: bool
+    plan: str
+    status: str
+    terms_version: str | None
+    privacy_version: str | None
+    terms_accepted: bool
+    privacy_accepted: bool
+    required_terms_version: str
+    required_privacy_version: str
