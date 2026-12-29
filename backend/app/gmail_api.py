@@ -10,13 +10,13 @@ from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import RedirectResponse
 from itsdangerous import BadSignature, URLSafeTimedSerializer
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth import current_user_id
 from app.core.config import settings
 from app.db import get_db
-from app.models import EmailDraft, EmailHistory, IntegrationAccount, OAuthState, RecruiterContact
+from app.models import EmailDraft, EmailHistory, IntegrationAccount, OAuthState, RecruiterContact, UserAccount
 
 router = APIRouter()
 GMAIL_SCOPES = [
@@ -250,22 +250,52 @@ async def upload_resume(
 
 @router.post("/email-drafts/{draft_id}/send")
 async def send_approved_email(draft_id: int, db: Session = Depends(get_db)):
-    draft = db.scalar(select(EmailDraft).where(EmailDraft.id == draft_id, EmailDraft.owner_id == current_user_id()))
+    owner_id = current_user_id()
+    account_record = db.scalar(
+        select(UserAccount).where(UserAccount.uid == owner_id).with_for_update()
+    )
+    if account_record is None or account_record.status != "active":
+        raise HTTPException(status_code=403, detail="An active account is required to send email.")
+    limit = max(0, settings.free_daily_email_limit)
+    if limit == 0:
+        raise HTTPException(
+            status_code=503,
+            detail="Email sending is paused until a free per-account daily limit is configured.",
+        )
+    today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    sent_today = db.scalar(
+        select(func.count(EmailHistory.id))
+        .join(EmailDraft, EmailDraft.id == EmailHistory.email_draft_id)
+        .where(
+            EmailDraft.owner_id == owner_id,
+            EmailHistory.event_type.in_(["Sent", "Sending"]),
+            EmailHistory.event_at >= today,
+        )
+    ) or 0
+    if sent_today >= limit:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Your free email limit ({limit} per day) has been reached. It resets at midnight UTC.",
+        )
+
+    draft = db.scalar(select(EmailDraft).where(EmailDraft.id == draft_id, EmailDraft.owner_id == owner_id))
     if draft is None:
         raise HTTPException(status_code=404, detail="Email draft not found.")
     if draft.status != "Approved":
         raise HTTPException(status_code=409, detail="Only an explicitly approved draft can be sent.")
     if not draft.recipient or not draft.resume_data or not draft.resume_filename:
         raise HTTPException(status_code=409, detail="A verified recipient and PDF resume are required.")
-    contact = db.scalar(select(RecruiterContact).where(RecruiterContact.id == draft.contact_id, RecruiterContact.owner_id == current_user_id())) if draft.contact_id else None
+    contact = db.scalar(select(RecruiterContact).where(
+        RecruiterContact.id == draft.contact_id, RecruiterContact.owner_id == owner_id
+    )) if draft.contact_id else None
     if contact is None or not contact.verified or contact.public_email != draft.recipient:
         raise HTTPException(status_code=409, detail="Recipient verification is missing or has changed.")
 
-    account = _connected_account(db, current_user_id())
-    access_token = await _access_token(db, account)
+    gmail_account = _connected_account(db, owner_id)
+    access_token = await _access_token(db, gmail_account)
     message = EmailMessage()
     message["To"] = draft.recipient
-    message["From"] = account.account_email
+    message["From"] = gmail_account.account_email
     message["Subject"] = draft.subject
     message.set_content(draft.body)
     message.add_attachment(
@@ -277,6 +307,13 @@ async def send_approved_email(draft_id: int, db: Session = Depends(get_db)):
     raw_message = base64.urlsafe_b64encode(message.as_bytes()).decode("ascii")
 
     draft.status = "Sending"
+    attempt = EmailHistory(
+        email_draft_id=draft.id,
+        recipient=draft.recipient,
+        subject=draft.subject,
+        event_type="Sending",
+    )
+    db.add(attempt)
     db.commit()
     async with httpx.AsyncClient(timeout=30) as client:
         try:
@@ -288,26 +325,21 @@ async def send_approved_email(draft_id: int, db: Session = Depends(get_db)):
         except httpx.RequestError as exc:
             raise HTTPException(
                 status_code=502,
-                detail="Gmail send result is uncertain. The draft is locked as Sending to prevent a duplicate.",
+                detail="Gmail send result is uncertain. The draft is locked as Sending and its quota slot is reserved to prevent duplicates.",
             ) from exc
     if not response.is_success:
         draft.status = "Approved"
+        db.delete(attempt)
         db.commit()
         raise HTTPException(status_code=502, detail="Gmail rejected the message. The draft remains approved.")
     result = response.json()
     draft.status = "Sent"
     draft.sent_at = datetime.now(timezone.utc)
-    db.add(EmailHistory(
-        email_draft_id=draft.id,
-        provider_message_id=result.get("id"),
-        provider_thread_id=result.get("threadId"),
-        recipient=draft.recipient,
-        subject=draft.subject,
-        event_type="Sent",
-    ))
+    attempt.provider_message_id = result.get("id")
+    attempt.provider_thread_id = result.get("threadId")
+    attempt.event_type = "Sent"
     db.commit()
     return {"draft_id": draft.id, "message_id": result.get("id"), "thread_id": result.get("threadId")}
-
 
 @router.post("/integrations/gmail/replies/sync")
 async def sync_gmail_replies(db: Session = Depends(get_db)):
