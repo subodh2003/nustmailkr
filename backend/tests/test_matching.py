@@ -120,3 +120,30 @@ def test_on_site_role_outside_preferred_cities_is_rejected():
 def test_c_plus_plus_developer_is_supported():
     result = evaluate_job(profile(), job(title="C/C++ Developer"))
     assert result["status"] == "eligible"
+
+
+def test_missing_structured_required_skills_is_unclear():
+    result = evaluate_job(profile(), job(required_skills=[]))
+    assert result["status"] == "unclear"
+    assert result["breakdown"]["technical_skill"] == 0
+    assert any("Required skills are not available" in reason for reason in result["reasons"])
+
+
+def test_junior_or_entry_level_label_alone_is_unclear():
+    candidate = profile()
+    result = evaluate_job(candidate, job(
+        title="Junior Backend Developer",
+        description="Entry-level backend role.",
+        experience_text="Junior",
+        min_experience_years=None,
+    ))
+    assert result["status"] == "unclear"
+
+
+def test_jobicy_availability_unknown_is_unclear():
+    result = evaluate_job(
+        profile(),
+        job(source_kind="jobicy", last_verified_at=None),
+    )
+    assert result["status"] == "unclear"
+    assert any("availability" in reason.lower() for reason in result["reasons"])

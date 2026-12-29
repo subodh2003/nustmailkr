@@ -27,6 +27,7 @@ from app.schemas import (
 from app.seed import ensure_default_profile
 from app.core.config import settings
 from app.services.email_generation import generate_personalized_email
+from app.services.discovery import discover_public_jobs
 from app.services.matching import ALLOWED_STATUSES, evaluate_job
 from app.services.sources import fetch_ashby, fetch_greenhouse, fetch_lever, parse_datetime
 
@@ -432,6 +433,82 @@ def evaluate_all(db: Session = Depends(get_db)):
     return {"evaluated": evaluated, "created_shortlists": created_shortlists}
 
 
+@router.post("/discovery/search")
+async def discover_jobs(db: Session = Depends(get_db)):
+    """Find public openings using free, no-key sources and evaluate the current user's rules."""
+    profile = ensure_default_profile(db, current_user_id())
+    result = await discover_public_jobs(profile)
+    now = datetime.now(timezone.utc)
+    inserted = duplicates = evaluated = created_shortlists = 0
+    counts = {"eligible": 0, "unclear": 0, "rejected": 0}
+
+    for raw_item in result["jobs"]:
+        item = dict(raw_item)
+        availability_status = item.pop("_availability_status", None)
+        source_verified = (
+            item["source_kind"] != "jobicy" or availability_status in {"active", "closed"}
+        )
+        source_key = f"{item['source_kind']}:{item['external_id']}"
+        job = db.scalar(select(JobListing).where(
+            (JobListing.source_key == source_key) | (JobListing.source_url == item["source_url"])
+        ))
+        if job is None:
+            job = JobListing(
+                source_key=source_key,
+                last_verified_at=now if source_verified else None,
+                **item,
+            )
+            db.add(job)
+            db.flush()
+            inserted += 1
+        else:
+            duplicates += 1
+            if job.source_kind == item["source_kind"]:
+                for key, value in item.items():
+                    if key == "active" and item["source_kind"] == "jobicy" and availability_status == "unknown":
+                        continue
+                    if key in {"required_skills", "remote_countries"} and not value and getattr(job, key):
+                        continue
+                    if key in {"salary_min_monthly_inr", "stipend_monthly_inr", "published_at",
+                               "min_experience_years", "bond_months", "bond_penalty_inr"} and value is None:
+                        continue
+                    setattr(job, key, value)
+                if not (item["source_kind"] == "jobicy" and availability_status == "unknown"):
+                    job.active = bool(item.get("active", True))
+                job.last_verified_at = now if source_verified else None
+
+        match_result = evaluate_job(profile, job)
+        match = db.scalar(select(JobMatch).where(
+            JobMatch.profile_id == profile.id, JobMatch.job_id == job.id
+        ))
+        if match is None:
+            match = JobMatch(profile_id=profile.id, job_id=job.id, **match_result)
+            db.add(match)
+        else:
+            for key, value in match_result.items():
+                setattr(match, key, value)
+            match.evaluated_at = now
+        if match_result["status"] in counts:
+            counts[match_result["status"]] += 1
+        preferences = profile.preferences if isinstance(profile.preferences, dict) else {}
+        if preferences.get("search_mode", "assisted") == "automatic":
+            created_shortlists += int(_auto_shortlist_job(db, profile, job, match_result))
+        evaluated += 1
+
+    db.commit()
+    return {
+        "roles_searched": result["roles_searched"],
+        "country": result["country"],
+        "sources": result["sources"],
+        "fetched": len(result["jobs"]),
+        "inserted": inserted,
+        "duplicates": duplicates,
+        "evaluated": evaluated,
+        **counts,
+        "created_shortlists": created_shortlists,
+    }
+
+
 @router.get("/matches")
 def list_matches(
     status: str | None = None,
@@ -531,7 +608,18 @@ async def _ingest_board(
             )
             existing.description = item["description"]
             existing.employment_type = item.get("employment_type")
-            existing.published_at = parse_datetime(item.get("published_at"))
+            published_at = parse_datetime(item.get("published_at"))
+            if published_at is not None:
+                existing.published_at = published_at
+            for field in (
+                "experience_text", "min_experience_years", "education_text",
+                "required_skills", "salary_min_monthly_inr", "salary_max_monthly_inr",
+                "stipend_monthly_inr", "compensation_disclosed", "bond_months",
+                "bond_penalty_inr",
+            ):
+                value = item.get(field)
+                if value is not None and (field != "required_skills" or value):
+                    setattr(existing, field, value)
             duplicates += 1
             continue
 
@@ -543,7 +631,18 @@ async def _ingest_board(
             external_id=item["external_id"], source_url=item["source_url"],
             title=item["title"], company_name=company_label, location=location,
             remote=remote, remote_countries=remote_countries,
-            employment_type=item.get("employment_type"), description=item["description"],
+            employment_type=item.get("employment_type"),
+            experience_text=item.get("experience_text"),
+            min_experience_years=item.get("min_experience_years"),
+            education_text=item.get("education_text"),
+            required_skills=item.get("required_skills") or [],
+            salary_min_monthly_inr=item.get("salary_min_monthly_inr"),
+            salary_max_monthly_inr=item.get("salary_max_monthly_inr"),
+            stipend_monthly_inr=item.get("stipend_monthly_inr"),
+            compensation_disclosed=bool(item.get("compensation_disclosed", False)),
+            bond_months=item.get("bond_months"),
+            bond_penalty_inr=item.get("bond_penalty_inr"),
+            description=item["description"],
             published_at=parse_datetime(item.get("published_at")), active=True, last_verified_at=now,
         ))
         inserted += 1

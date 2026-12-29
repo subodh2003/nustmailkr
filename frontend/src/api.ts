@@ -46,6 +46,20 @@ export type SourceRefreshResult = {
   results: Array<Record<string, unknown>>;
 };
 
+export type DiscoveryResult = {
+  roles_searched: string[];
+  country: string | null;
+  sources: Array<{ source: string; fetched: number; status: string; detail: string | null; attribution: string }>;
+  fetched: number;
+  inserted: number;
+  duplicates: number;
+  evaluated: number;
+  eligible: number;
+  unclear: number;
+  rejected: number;
+  created_shortlists: number;
+};
+
 export type GmailStatus = { configured: boolean; connected_accounts: string[] };
 export type EmailDraft = {
   id: number; job_id: number; contact_id: number | null; recipient: string | null;
@@ -76,6 +90,7 @@ export const api = {
   jobs: (q = "") => request<Job[]>("/jobs?limit=200" + (q ? "&q=" + encodeURIComponent(q) : "")),
   matches: (status?: string) => request<MatchRow[]>("/matches?limit=200" + (status ? "&status=" + status : "")),
   evaluateAll: () => request<{ evaluated: number }>("/jobs/evaluate-all", { method: "POST" }),
+  discoverJobs: () => request<DiscoveryResult>("/discovery/search", { method: "POST" }),
   ingest: (kind: string, board: string, companyName = "") =>
     request<{ fetched: number; inserted: number; duplicates: number; skipped: number }>(
       "/sources/" + kind + "/" + encodeURIComponent(board) + "/ingest" +

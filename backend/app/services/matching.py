@@ -16,8 +16,9 @@ DEFAULT_ROLE_TERMS = (
     "infrastructure engineer", "networking engineer",
 )
 FRESHER_TERMS = (
-    "fresher", "new grad", "graduate", "entry level", "entry-level",
-    "0-1 year", "0 to 1 year", "intern", "internship", "junior",
+    "fresher", "fresh graduate", "new grad", "new graduate",
+    "no experience", "zero experience", "0 years", "0 year",
+    "0-1 year", "0 to 1 year", "intern", "internship",
 )
 ALLOWED_STATUSES = {
     "Discovered", "Under Review", "Shortlisted", "Contact Found", "Email Drafted",
@@ -45,6 +46,43 @@ def _education_text(education: Any) -> str:
         elif item:
             values.append(str(item))
     return _norm(" ".join(values))
+
+
+def _canonical_country(value: str) -> str:
+    normalized = _norm(value)
+    aliases = {
+        "in": "india", "us": "united states", "usa": "united states",
+        "gb": "united kingdom", "uk": "united kingdom",
+        "ca": "canada", "au": "australia", "de": "germany", "fr": "france",
+        "sg": "singapore",
+    }
+    return aliases.get(normalized, normalized)
+
+
+def _candidate_country(profile: CandidateProfile, prefs: dict[str, Any]) -> str | None:
+    explicit = _canonical_country(str(prefs.get("country") or ""))
+    if explicit:
+        return explicit
+    raw = _norm(" ".join([
+        str(getattr(profile, "location", "") or ""),
+        " ".join(_list(prefs.get("preferred_locations"))),
+    ]))
+    aliases = {
+        "india": ("india", "pune", "mumbai", "bengaluru", "bangalore", "vijayawada",
+                  "ahilyanagar", "newasa", "hyderabad", "chennai", "delhi", "noida",
+                  "gurugram", "gurgaon", "kolkata", "kochi", "ahmedabad"),
+        "united states": ("united states", "usa"),
+        "united kingdom": ("united kingdom", "uk", "great britain"),
+        "canada": ("canada",),
+        "australia": ("australia",),
+        "germany": ("germany",),
+        "france": ("france",),
+        "singapore": ("singapore",),
+    }
+    for country, terms in aliases.items():
+        if any(_norm(term) in raw for term in terms):
+            return country
+    return None
 
 
 def _minimum_monthly(prefs: dict[str, Any], location: str) -> int:
@@ -127,17 +165,21 @@ def evaluate_job(profile: CandidateProfile, job: JobListing) -> dict[str, Any]:
     job_text = _norm(f"{job.location} {job.description}")
     if job.remote:
         work_mode = "remote"
-        countries = [_norm(country) for country in (job.remote_countries or [])]
-        if not countries:
+        countries = [_canonical_country(country) for country in (job.remote_countries or [])]
+        candidate_country = _candidate_country(profile, prefs)
+        if not countries or not candidate_country:
             unclear = True
             location_score = 0
             reasons.append("Remote work eligibility from the candidate's country is not confirmed.")
-        elif any("india" in country for country in countries):
+        elif candidate_country in countries or any(
+            country in {"anywhere", "worldwide", "global", "all countries"}
+            for country in countries
+        ):
             location_score = 100
         else:
             hard_reject = True
             location_score = 0
-            reasons.append("Remote eligibility does not include India.")
+            reasons.append(f"Remote eligibility does not include {candidate_country.title()}.")
     elif "hybrid" in job_text:
         work_mode = "hybrid"
         location_score = 100
@@ -192,7 +234,16 @@ def evaluate_job(profile: CandidateProfile, job: JobListing) -> dict[str, Any]:
         if any(skill in candidate or candidate in skill for candidate in profile_skills)
     }
     missing = sorted(req_skills - matched)
-    skill_score = 100 if not req_skills else round(100 * len(matched) / len(req_skills))
+    if not req_skills:
+        skill_score = 0
+        unclear = True
+        reasons.append("Required skills are not available in the structured job data.")
+    elif not profile_skills:
+        skill_score = 0
+        unclear = True
+        reasons.append("Candidate skills are incomplete; technical fit needs review.")
+    else:
+        skill_score = round(100 * len(matched) / len(req_skills))
 
     minimum = _minimum_monthly(prefs, job.location)
     compensation = (
@@ -202,7 +253,10 @@ def evaluate_job(profile: CandidateProfile, job: JobListing) -> dict[str, Any]:
     )
     if compensation is None:
         salary_score = 0
-        if not prefs.get("allow_undisclosed_compensation", False):
+        if getattr(job, "compensation_disclosed", False):
+            unclear = True
+            reasons.append("Compensation is disclosed but cannot be safely compared with the INR minimum.")
+        elif not prefs.get("allow_undisclosed_compensation", False):
             unclear = True
             reasons.append("Compensation is undisclosed; confirm it before applying.")
         else:
@@ -257,6 +311,12 @@ def evaluate_job(profile: CandidateProfile, job: JobListing) -> dict[str, Any]:
     if not getattr(job, "active", True):
         hard_reject = True
         reasons.append("Vacancy is marked inactive.")
+    elif getattr(job, "source_kind", "") == "jobicy" and getattr(job, "last_verified_at", None) is None:
+        unclear = True
+        reasons.append("Jobicy could not confirm the listing's availability; verify the source before applying.")
+    elif getattr(job, "source_kind", "") == "jobicy" and getattr(job, "last_verified_at", None) is None:
+        unclear = True
+        reasons.append("Jobicy could not confirm the listing's availability; verify the source before applying.")
 
     if hard_reject:
         status = "rejected"

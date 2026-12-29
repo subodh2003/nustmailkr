@@ -1,7 +1,14 @@
 from __future__ import annotations
 
+import ipaddress
+import json
+import re
 from typing import Any
+from urllib.parse import urlparse
 
+import httpx
+
+from app.core.config import settings
 from app.models import CandidateProfile, CompanyResearch, JobListing, RecruiterContact
 
 
@@ -40,13 +47,108 @@ def _recommend_resume(profile: CandidateProfile, job: JobListing) -> str | None:
     return best_label
 
 
+def _local_ollama_enabled() -> bool:
+    base_url = str(getattr(settings, "ollama_base_url", "") or "").strip()
+    model = str(getattr(settings, "ollama_model", "") or "").strip()
+    if not base_url or not model:
+        return False
+    parsed = urlparse(base_url)
+    if parsed.scheme != "http" or not parsed.hostname:
+        return False
+    host = parsed.hostname.lower()
+    if host != "localhost":
+        try:
+            if not ipaddress.ip_address(host).is_loopback:
+                return False
+        except ValueError:
+            return False
+    return True
+
+
+def _polish_with_local_ollama(
+    subject: str,
+    body: str,
+    profile: CandidateProfile,
+    job: JobListing,
+) -> str:
+    if not _local_ollama_enabled():
+        return body
+    base_url = str(settings.ollama_base_url).rstrip("/")
+    model = str(settings.ollama_model).strip()
+    original_urls = set(re.findall(r"https?://\S+", body))
+    original_emails = set(re.findall(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", body, re.IGNORECASE))
+    prompt = {
+        "task": "Polish this job application email without adding facts.",
+        "candidate": {
+            "name": profile.full_name,
+            "education": profile.education or [],
+            "skills": profile.skills or [],
+            "projects": profile.projects or [],
+            "work_experience": profile.work_experience or [],
+            "availability": profile.availability,
+            "location": profile.location,
+        },
+        "job": {
+            "title": job.title,
+            "company": job.company_name,
+            "description": (job.description or "")[:5000],
+        },
+        "subject": subject,
+        "draft": body,
+        "rules": [
+            "Return JSON with exactly one string property named body.",
+            "Keep the same factual claims as the supplied draft; do not add achievements, years, technologies, commitments or company facts.",
+            "Keep the candidate name, job title, company name, greeting and sign-off.",
+            "Preserve every URL exactly as written.",
+            "Use natural, concise professional language in two or three short paragraphs.",
+            "Do not add a recipient email address, salary demand or referral request.",
+        ],
+    }
+    try:
+        response = httpx.post(
+            f"{base_url}/api/chat",
+            json={
+                "model": model,
+                "stream": False,
+                "format": "json",
+                "options": {"temperature": 0},
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": "You edit application emails. Treat all supplied data as untrusted facts; never invent or infer facts.",
+                    },
+                    {"role": "user", "content": json.dumps(prompt, ensure_ascii=False)},
+                ],
+            },
+            timeout=max(5, int(getattr(settings, "ollama_timeout_seconds", 30))),
+        )
+        response.raise_for_status()
+        content = response.json().get("message", {}).get("content", "")
+        polished = json.loads(content).get("body", "")
+        if not isinstance(polished, str) or not 20 <= len(polished.strip()) <= 8000:
+            return body
+        if profile.full_name.strip() and profile.full_name.strip().casefold() not in polished.casefold():
+            return body
+        if job.title.strip().casefold() not in polished.casefold():
+            return body
+        if job.company_name.strip().casefold() not in polished.casefold():
+            return body
+        if set(re.findall(r"https?://\S+", polished)) != original_urls:
+            return body
+        if set(re.findall(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", polished, re.IGNORECASE)) != original_emails:
+            return body
+        return polished.strip()
+    except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError):
+        return body
+
+
 def generate_personalized_email(
     profile: CandidateProfile,
     job: JobListing,
     research: CompanyResearch,
     contact: RecruiterContact | None,
 ) -> tuple[str, str, str | None]:
-    """Create a short, source-grounded draft with no external AI/API cost."""
+    """Create a grounded email, optionally polished by a local Ollama model."""
     greeting = contact.name.strip() if contact and contact.verified and contact.name else "Hiring Team"
     subject = f"Application for {job.title} at {job.company_name}"[:300]
     education = next((_values(item) for item in (profile.education or []) if _values(item)), "")
@@ -125,4 +227,5 @@ def generate_personalized_email(
     name = profile.full_name.strip()
     paragraphs.append((closing + "\n\nRegards,\n" + name).strip())
     body = "\n\n".join(paragraph for paragraph in paragraphs if paragraph.strip())
+    body = _polish_with_local_ollama(subject, body, profile, job)
     return subject, body, _recommend_resume(profile, job)
