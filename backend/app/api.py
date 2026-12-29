@@ -1,6 +1,5 @@
 from datetime import datetime, timezone
 import base64
-import json
 import re
 from typing import Any
 
@@ -15,8 +14,8 @@ from sqlalchemy.orm import Session
 from app.auth import current_user_auth_time, current_user_email, current_user_id, delete_firebase_user
 from app.db import get_db
 from app.models import (
-    Application, ApplicationEvent, CandidateProfile, CompanyResearch, EmailDraft, FollowUp, JobListing, UserAccount,
-    JobMatch, JobSource, RecruiterContact,
+    Application, ApplicationEvent, CandidateProfile, CompanyResearch, EmailDraft, EmailHistory,
+    FollowUp, IntegrationAccount, JobListing, JobMatch, JobSource, OAuthState, RecruiterContact, UserAccount,
 )
 from app.schemas import (
     AccountConsent, AccountRead, AccountUsageRead, ApplicationCreate, ApplicationEventRead, ApplicationRead, ApplicationUpdate,
