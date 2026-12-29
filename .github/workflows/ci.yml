@@ -44,6 +44,7 @@ jobs:
           DATABASE_URL: sqlite:////tmp/nustmailkr-http-smoke.db
         run: |
           set -euo pipefail
+          alembic upgrade head
           uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 > /tmp/nustmailkr-api.log 2>&1 &
           API_PID=$!
           trap 'kill "$API_PID" 2>/dev/null || true' EXIT
@@ -128,6 +129,7 @@ jobs:
             sleep 1
           done
           grep -q 'NustMail' /tmp/nustmailkr-index.html
-          curl --silent --fail http://127.0.0.1:5173/src/main.tsx | grep -q 'AuthGate'
+          curl --silent --fail http://127.0.0.1:5173/src/main.tsx | grep -q 'createRoot'
+          curl --silent --fail http://127.0.0.1:5173/src/App.tsx | grep -q 'AuthGate'
           curl --silent --fail http://127.0.0.1:5173/src/firebase.ts | grep -q 'initializeApp'
           echo "Frontend HTTP smoke test passed: Vite served the app shell and transformed React/Firebase modules."
