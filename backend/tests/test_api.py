@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from datetime import datetime, timezone
 
 import pytest
 from fastapi import FastAPI
@@ -178,6 +179,58 @@ def test_registered_source_refreshes_and_deduplicates(client: TestClient, monkey
     assert second.json()["results"][0]["inserted"] == 0
     assert second.json()["results"][0]["duplicates"] == 1
     assert len(client.get("/api/jobs").json()) == 1
+
+
+def test_automatic_mode_shortlists_only_verified_eligible_jobs(client: TestClient, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "free_active_application_limit", 50)
+    headers = {"x-test-user": "automatic-owner", "x-test-email": "auto@example.test"}
+    client.get("/api/account/me", headers=headers)
+    profile = client.put("/api/profile", headers=headers, json={
+        "education": [{"degree": "M.Sc. Computer Science", "institution": "SPPU"}],
+        "total_experience_years": 0,
+        "preferences": {
+            "search_mode": "automatic",
+            "preferred_roles": ["Backend Developer"],
+            "preferred_locations": ["Pune"],
+            "work_modes": ["onsite"],
+            "minimum_monthly_inr": {"Pune": 15000},
+            "max_posting_age_days": 14,
+            "allow_undisclosed_bond": True,
+        },
+    })
+    assert profile.status_code == 200
+
+    async def fake_greenhouse(board: str):
+        return [{
+            "external_id": "auto-1",
+            "title": "Graduate Backend Developer",
+            "location": "Pune, India",
+            "source_url": "https://jobs.example.test/auto-backend",
+            "description": "New graduate role. M.Sc. Computer Science degree required.",
+            "published_at": datetime.now(timezone.utc).isoformat(),
+        }]
+
+    monkeypatch.setitem(api_module.SUPPORTED_FETCHERS, "greenhouse", fake_greenhouse)
+    assert client.post("/api/sources", headers=headers, json={
+        "kind": "greenhouse", "board_key": "automatic-board", "company_name": "Auto Product"
+    }).status_code == 201
+    assert client.post("/api/sources/refresh", headers=headers).status_code == 200
+
+    evaluated = client.post("/api/jobs/evaluate-all", headers=headers)
+    assert evaluated.status_code == 200
+    assert evaluated.json()["created_shortlists"] == 1
+    applications = client.get("/api/applications", headers=headers).json()
+    assert len(applications) == 1
+    assert applications[0]["status"] == "Shortlisted"
+    assert applications[0]["job"]["company_name"] == "Auto Product"
+    assert client.get("/api/email-drafts", headers=headers).json() == []
+
+
+def test_invalid_search_mode_is_rejected(client: TestClient):
+    response = client.put("/api/profile", json={"preferences": {"search_mode": "auto-send"}})
+    assert response.status_code == 422
 
 
 def test_disabled_source_is_not_refreshed(client: TestClient):

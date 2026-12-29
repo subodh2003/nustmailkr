@@ -6,7 +6,8 @@ export function setApiAccessToken(token: string | null) {
 }
 
 export type Profile = {
-  id: number; full_name: string; email: string; location: string; availability: string;
+  id: number; full_name: string; email: string; phone: string; location: string; availability: string;
+  total_experience_years: number; work_experience: Array<Record<string, unknown>>;
   education: Array<Record<string, unknown>>; skills: string[]; projects: Array<Record<string, unknown>>;
   github_url: string; linkedin_url: string; preferences: Record<string, unknown>;
 };
@@ -48,7 +49,7 @@ export type SourceRefreshResult = {
 export type GmailStatus = { configured: boolean; connected_accounts: string[] };
 export type EmailDraft = {
   id: number; job_id: number; contact_id: number | null; recipient: string | null;
-  subject: string; body: string; status: string; resume_attachment_required: boolean; resume_filename: string | null;
+  subject: string; body: string; status: string; resume_attachment_required: boolean; recommended_resume: string | null; resume_filename: string | null;
   approved_at: string | null; sent_at: string | null; created_at: string;
 };
 
@@ -88,7 +89,7 @@ export const api = {
     request<{ deleted: boolean }>("/sources/" + id, { method: "DELETE" }),
   refreshSources: () => request<SourceRefreshResult>("/sources/refresh", { method: "POST" }),
   applications: () => request<Application[]>("/applications"),
-  createApplication: (job_id: number) => request<Application>("/applications", { method: "POST", body: JSON.stringify({ job_id, status: "Discovered" }) }),
+  createApplication: (job_id: number, status = "Discovered") => request<Application>("/applications", { method: "POST", body: JSON.stringify({ job_id, status }) }),
   updateApplication: (id: number, status: string) => request<Application>("/applications/" + id, { method: "PATCH", body: JSON.stringify({ status }) }),
   research: () => request<Research[]>("/companies/research"),
   createResearch: (payload: Omit<Research, "id" | "created_at">) =>

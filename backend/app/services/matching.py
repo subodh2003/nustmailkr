@@ -78,7 +78,7 @@ def _eligible_education(profile: CandidateProfile, job: JobListing, required: st
         "bachelor": ("bachelor", "b.sc", "bsc", "b.e", "b.tech", "undergraduate"),
     }
     fields = [key for key in aliases if key in normalized]
-    if fields and not any(any(alias in candidate for alias in aliases[field]) for field in fields):
+    if fields and not all(any(alias in candidate for alias in aliases[field]) for field in fields):
         return 0, True, "The candidate's listed education does not clearly match the stated degree requirement."
     return 100, False, None
 
@@ -163,7 +163,7 @@ def evaluate_job(profile: CandidateProfile, job: JobListing) -> dict[str, Any]:
         reasons.append("Experience eligibility is unclear from the available listing.")
 
     education_score, education_unclear, education_reason = _eligible_education(
-        profile, job, getattr(job, "education_text", None) or ""
+        profile, job, getattr(job, "education_text", None) or getattr(job, "description", "") or ""
     )
     if education_unclear:
         unclear = True
