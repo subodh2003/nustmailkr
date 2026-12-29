@@ -9,7 +9,6 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./jobs.db"
     cors_origins: str = "http://localhost:5173"
     frontend_url: str = "http://localhost:5173"
-    redis_url: str = "redis://localhost:6379/0"
     app_access_token: str | None = None
     app_secret_key: str | None = None
     token_encryption_key: str | None = None
