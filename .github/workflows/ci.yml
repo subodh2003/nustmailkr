@@ -128,7 +128,8 @@ jobs:
             if curl --silent --fail http://127.0.0.1:5173/ > /tmp/nustmailkr-index.html; then break; fi
             sleep 1
           done
-          grep -q 'NustMail' /tmp/nustmailkr-index.html
+          grep -q 'id="root"' /tmp/nustmailkr-index.html
+          grep -q '/src/main.tsx' /tmp/nustmailkr-index.html
           curl --silent --fail http://127.0.0.1:5173/src/main.tsx -o /tmp/nustmailkr-main.js
           curl --silent --fail http://127.0.0.1:5173/src/App.tsx -o /tmp/nustmailkr-app.js
           curl --silent --fail http://127.0.0.1:5173/src/firebase.ts -o /tmp/nustmailkr-firebase.js
