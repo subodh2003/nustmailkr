@@ -74,3 +74,22 @@
 .consent-check input { width:auto; margin-top:2px; }
 .consent-check a { color:#5868d9; }
 .login-panel .btn-secondary { width:100%; }
+
+.account-settings { display:grid; gap:15px; }
+.account-actions { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 0; border-top:1px solid #eff1f5; }
+.account-actions > div { display:grid; gap:5px; }
+.account-actions b { font-size:12px; }
+.account-actions small { color:#8995a6; font-size:10px; line-height:1.5; }
+.btn-danger { background:#fff0f0; color:#ad3434; border:1px solid #f2cece; }
+.delete-confirm { display:grid; gap:10px; padding:14px; border:1px solid #f2d7d7; border-radius:8px; background:#fffafa; }
+.delete-confirm p { margin:0; font-size:11px; color:#985454; }
+.delete-confirm label { display:grid; gap:6px; font-size:11px; font-weight:600; }
+.delete-confirm input { border:1px solid #dfe4ec; border-radius:6px; padding:9px; font:inherit; }
+.usage-panel { display:grid; gap:12px; }
+.usage-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.usage-grid > div { display:grid; gap:6px; padding:13px; border:1px solid #edf0f4; border-radius:8px; }
+.usage-grid b { font-size:11px; }
+.usage-grid strong { font-size:18px; color:#29364c; }
+.usage-grid small,.usage-note { color:#8995a6; font-size:10px; line-height:1.5; }
+.usage-note { margin:0; }
+@media(max-width:720px) { .account-actions { align-items:flex-start; flex-direction:column; } .usage-grid { grid-template-columns:1fr; } }
