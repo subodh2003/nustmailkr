@@ -84,6 +84,8 @@ export const api = {
     request<SourceBoard>("/sources", { method: "POST", body: JSON.stringify(payload) }),
   updateSource: (id: number, enabled: boolean) =>
     request<SourceBoard>("/sources/" + id, { method: "PATCH", body: JSON.stringify({ enabled }) }),
+  deleteSource: (id: number) =>
+    request<{ deleted: boolean }>("/sources/" + id, { method: "DELETE" }),
   refreshSources: () => request<SourceRefreshResult>("/sources/refresh", { method: "POST" }),
   applications: () => request<Application[]>("/applications"),
   createApplication: (job_id: number) => request<Application>("/applications", { method: "POST", body: JSON.stringify({ job_id, status: "Discovered" }) }),
