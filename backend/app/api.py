@@ -628,7 +628,7 @@ async def create_email_draft(job_id: int, payload: EmailDraftRequest, db: Sessio
         if contact is None or contact.company_name.lower() != job.company_name.lower():
             raise HTTPException(status_code=404, detail="Matching company contact not found.")
     try:
-        subject, body = await generate_personalized_email(profile, job, research, contact)
+        subject, body = generate_personalized_email(profile, job, research, contact)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except httpx.HTTPError as exc:
