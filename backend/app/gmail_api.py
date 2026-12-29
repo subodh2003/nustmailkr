@@ -13,6 +13,7 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.auth import current_user_id
 from app.core.config import settings
 from app.db import get_db
 from app.models import EmailDraft, EmailHistory, IntegrationAccount, OAuthState, RecruiterContact
@@ -73,10 +74,10 @@ def _frontend_redirect(result: str) -> RedirectResponse:
     )
 
 
-def _connected_account(db: Session) -> IntegrationAccount:
+def _connected_account(db: Session, owner_id: str | None = None) -> IntegrationAccount:
     account = db.scalar(
         select(IntegrationAccount)
-        .where(IntegrationAccount.provider == "gmail")
+        .where(IntegrationAccount.provider == "gmail", IntegrationAccount.owner_id == (owner_id or current_user_id()))
         .order_by(IntegrationAccount.created_at.asc())
     )
     if account is None:
@@ -120,7 +121,7 @@ async def _access_token(db: Session, account: IntegrationAccount) -> str:
 def gmail_status(db: Session = Depends(get_db)):
     accounts = list(db.scalars(
         select(IntegrationAccount.account_email)
-        .where(IntegrationAccount.provider == "gmail")
+        .where(IntegrationAccount.provider == "gmail", IntegrationAccount.owner_id == current_user_id())
         .order_by(IntegrationAccount.created_at.asc())
     ))
     return {"configured": gmail_is_configured(), "connected_accounts": accounts}
@@ -134,9 +135,10 @@ def gmail_connect(db: Session = Depends(get_db)):
     now = datetime.now(timezone.utc).timestamp()
     nonce = secrets.token_urlsafe(32)
     db.query(OAuthState).filter(OAuthState.expires_at_epoch < now).delete()
-    db.add(OAuthState(state_nonce=nonce, expires_at_epoch=now + 600))
+    owner_id = current_user_id()
+    db.add(OAuthState(state_nonce=nonce, owner_id=owner_id, expires_at_epoch=now + 600))
     db.commit()
-    state = _serializer().dumps({"nonce": nonce})
+    state = _serializer().dumps({"nonce": nonce, "owner_id": owner_id})
     params = {
         "client_id": settings.google_client_id,
         "redirect_uri": settings.google_redirect_uri,
@@ -164,9 +166,10 @@ async def gmail_callback(
     except BadSignature:
         return _frontend_redirect("error")
     nonce = payload.get("nonce") if isinstance(payload, dict) else None
+    owner_id = payload.get("owner_id") if isinstance(payload, dict) else None
     saved_state = db.get(OAuthState, nonce) if isinstance(nonce, str) else None
     now = datetime.now(timezone.utc).timestamp()
-    if saved_state is None or saved_state.expires_at_epoch < now:
+    if saved_state is None or saved_state.owner_id != owner_id or saved_state.expires_at_epoch < now:
         return _frontend_redirect("error")
     db.delete(saved_state)
     db.commit()
@@ -200,13 +203,14 @@ async def gmail_callback(
         return _frontend_redirect("error")
     account = db.scalar(select(IntegrationAccount).where(
         IntegrationAccount.provider == "gmail",
+        IntegrationAccount.owner_id == owner_id,
         IntegrationAccount.account_email == account_email,
     ))
     refresh_token = token_data.get("refresh_token")
     if account is None and not refresh_token:
         return _frontend_redirect("error")
     if account is None:
-        account = IntegrationAccount(provider="gmail", account_email=account_email)
+        account = IntegrationAccount(owner_id=owner_id, provider="gmail", account_email=account_email)
         db.add(account)
     account.encrypted_access_token = _encrypt(token_data["access_token"])
     if refresh_token:
@@ -225,7 +229,7 @@ async def upload_resume(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
 ):
-    draft = db.get(EmailDraft, draft_id)
+    draft = db.scalar(select(EmailDraft).where(EmailDraft.id == draft_id, EmailDraft.owner_id == current_user_id()))
     if draft is None:
         raise HTTPException(status_code=404, detail="Email draft not found.")
     if draft.status not in {"Draft", "Approved"}:
@@ -246,18 +250,18 @@ async def upload_resume(
 
 @router.post("/email-drafts/{draft_id}/send")
 async def send_approved_email(draft_id: int, db: Session = Depends(get_db)):
-    draft = db.get(EmailDraft, draft_id)
+    draft = db.scalar(select(EmailDraft).where(EmailDraft.id == draft_id, EmailDraft.owner_id == current_user_id()))
     if draft is None:
         raise HTTPException(status_code=404, detail="Email draft not found.")
     if draft.status != "Approved":
         raise HTTPException(status_code=409, detail="Only an explicitly approved draft can be sent.")
     if not draft.recipient or not draft.resume_data or not draft.resume_filename:
         raise HTTPException(status_code=409, detail="A verified recipient and PDF resume are required.")
-    contact = db.get(RecruiterContact, draft.contact_id) if draft.contact_id else None
+    contact = db.scalar(select(RecruiterContact).where(RecruiterContact.id == draft.contact_id, RecruiterContact.owner_id == current_user_id())) if draft.contact_id else None
     if contact is None or not contact.verified or contact.public_email != draft.recipient:
         raise HTTPException(status_code=409, detail="Recipient verification is missing or has changed.")
 
-    account = _connected_account(db)
+    account = _connected_account(db, current_user_id())
     access_token = await _access_token(db, account)
     message = EmailMessage()
     message["To"] = draft.recipient
@@ -307,10 +311,11 @@ async def send_approved_email(draft_id: int, db: Session = Depends(get_db)):
 
 @router.post("/integrations/gmail/replies/sync")
 async def sync_gmail_replies(db: Session = Depends(get_db)):
-    account = _connected_account(db)
+    account = _connected_account(db, current_user_id())
     access_token = await _access_token(db, account)
     sent_records = list(db.scalars(
-        select(EmailHistory).where(
+        select(EmailHistory).join(EmailDraft).where(
+            EmailDraft.owner_id == current_user_id(),
             EmailHistory.event_type == "Sent",
             EmailHistory.provider_thread_id.is_not(None),
         )
@@ -322,7 +327,9 @@ async def sync_gmail_replies(db: Session = Depends(get_db)):
         return {"new_replies": 0}
 
     existing_ids = set(db.scalars(
-        select(EmailHistory.provider_message_id).where(EmailHistory.provider_message_id.is_not(None))
+        select(EmailHistory.provider_message_id).join(EmailDraft).where(
+            EmailDraft.owner_id == current_user_id(), EmailHistory.provider_message_id.is_not(None)
+        )
     ))
     added = 0
     async with httpx.AsyncClient(timeout=30) as client:
