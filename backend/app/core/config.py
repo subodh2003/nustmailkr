@@ -15,7 +15,8 @@ class Settings(BaseSettings):
     terms_version: str = "draft"
     privacy_version: str = "draft"
     free_ai_daily_limit: int = 0
-    free_daily_email_limit: int = 0
+    free_daily_email_limit: int = 5
+    free_active_application_limit: int = 50
     global_ai_daily_limit: int = 0
     app_secret_key: str | None = None
     token_encryption_key: str | None = None
