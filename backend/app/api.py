@@ -1,21 +1,25 @@
 from datetime import datetime, timezone
+import base64
+import json
 import re
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.auth import current_user_email, current_user_id
+from app.auth import current_user_auth_time, current_user_email, current_user_id, delete_firebase_user
 from app.db import get_db
 from app.models import (
     Application, ApplicationEvent, CandidateProfile, CompanyResearch, EmailDraft, FollowUp, JobListing, UserAccount,
     JobMatch, JobSource, RecruiterContact,
 )
 from app.schemas import (
-    AccountConsent, AccountRead, ApplicationCreate, ApplicationEventRead, ApplicationRead, ApplicationUpdate,
+    AccountConsent, AccountRead, AccountUsageRead, ApplicationCreate, ApplicationEventRead, ApplicationRead, ApplicationUpdate,
     CompanyResearchCreate, CompanyResearchRead, ContactVerification, EmailDraftRead,
     EmailDraftRequest, EmailDraftUpdate, FollowUpCreate, FollowUpRead, IngestResult,
     JobCreate, JobRead, JobSourceCreate, JobSourceRead, JobSourceUpdate, MatchRead, ProfileRead, ProfileUpdate, RecruiterContactCreate,
@@ -81,6 +85,159 @@ def accept_account_consent(payload: AccountConsent, db: Session = Depends(get_db
         terms_accepted=True, privacy_accepted=True,
         required_terms_version=settings.terms_version, required_privacy_version=settings.privacy_version,
     )
+
+
+
+def _record_dict(record, excluded: set[str] | None = None) -> dict[str, Any]:
+    excluded = excluded or set()
+    return {
+        column.name: getattr(record, column.name)
+        for column in record.__table__.columns
+        if column.name not in excluded
+    }
+
+
+@router.get("/account/usage", response_model=AccountUsageRead)
+def account_usage(db: Session = Depends(get_db)):
+    owner_id = current_user_id()
+    today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    sent_today = db.scalar(
+        select(func.count(EmailHistory.id))
+        .join(EmailDraft, EmailDraft.id == EmailHistory.email_draft_id)
+        .where(
+            EmailDraft.owner_id == owner_id,
+            EmailHistory.event_type.in_(["Sent", "Sending"]),
+            EmailHistory.event_at >= today,
+        )
+    ) or 0
+    email_limit = max(0, settings.free_daily_email_limit)
+    ai_limit = max(0, settings.free_ai_daily_limit)
+    return AccountUsageRead(
+        email_sends_today=sent_today,
+        email_sends_limit=email_limit,
+        email_sends_remaining=max(0, email_limit - sent_today),
+        email_sending_enabled=email_limit > 0 and sent_today < email_limit,
+        ai_drafts_today=0,
+        ai_drafts_limit=ai_limit,
+        ai_generation_enabled=False,
+        template_drafts_available=True,
+    )
+
+
+@router.get("/account/export")
+def export_account_data(db: Session = Depends(get_db)):
+    owner_id = current_user_id()
+    account = db.get(UserAccount, owner_id)
+    if account is None:
+        raise HTTPException(status_code=404, detail="Account not found.")
+    profile = db.scalar(select(CandidateProfile).where(CandidateProfile.owner_id == owner_id))
+    applications = list(db.scalars(
+        select(Application).where(Application.owner_id == owner_id).order_by(Application.created_at.asc())
+    ))
+    application_ids = [item.id for item in applications]
+    drafts = list(db.scalars(
+        select(EmailDraft).where(EmailDraft.owner_id == owner_id).order_by(EmailDraft.created_at.asc())
+    ))
+    draft_ids = [item.id for item in drafts]
+    history = list(db.scalars(
+        select(EmailHistory).where(EmailHistory.email_draft_id.in_(draft_ids))
+    )) if draft_ids else []
+    events = list(db.scalars(
+        select(ApplicationEvent).where(ApplicationEvent.application_id.in_(application_ids))
+    )) if application_ids else []
+    followups = list(db.scalars(
+        select(FollowUp).where(FollowUp.application_id.in_(application_ids))
+    )) if application_ids else []
+    profile_id = profile.id if profile else None
+    matches = list(db.scalars(
+        select(JobMatch).where(JobMatch.profile_id == profile_id)
+    )) if profile_id else []
+    payload = {
+        "exported_at": datetime.now(timezone.utc),
+        "account": _record_dict(account),
+        "profile": _record_dict(profile) if profile else None,
+        "saved_job_boards": [
+            _record_dict(item) for item in db.scalars(
+                select(JobSource).where(JobSource.owner_id == owner_id)
+            )
+        ],
+        "job_matches": [_record_dict(item) for item in matches],
+        "applications": [
+            {
+                "application": _record_dict(item),
+                "job": _record_dict(item.job),
+                "events": [_record_dict(event) for event in events if event.application_id == item.id],
+                "follow_ups": [_record_dict(item2) for item2 in followups if item2.application_id == item.id],
+            } for item in applications
+        ],
+        "company_research": [
+            _record_dict(item) for item in db.scalars(
+                select(CompanyResearch).where(CompanyResearch.owner_id == owner_id)
+            )
+        ],
+        "recruiter_contacts": [
+            _record_dict(item) for item in db.scalars(
+                select(RecruiterContact).where(RecruiterContact.owner_id == owner_id)
+            )
+        ],
+        "email_drafts": [
+            {
+                **_record_dict(item, {"resume_data"}),
+                "resume_pdf_base64": base64.b64encode(item.resume_data).decode("ascii") if item.resume_data else None,
+                "history": [_record_dict(event) for event in history if event.email_draft_id == item.id],
+            } for item in drafts
+        ],
+        "gmail_connections": [
+            _record_dict(item, {"encrypted_access_token", "encrypted_refresh_token"})
+            for item in db.scalars(
+                select(IntegrationAccount).where(IntegrationAccount.owner_id == owner_id)
+            )
+        ],
+        "notes": "Gmail access and refresh tokens are deliberately excluded. Resume PDFs are included as base64 in their associated email draft records.",
+    }
+    return JSONResponse(
+        content=jsonable_encoder(payload),
+        headers={"Content-Disposition": 'attachment; filename="nustmail-account-export.json"'},
+    )
+
+
+@router.delete("/account/me", status_code=204)
+def delete_account(db: Session = Depends(get_db)):
+    owner_id = current_user_id()
+    auth_time = current_user_auth_time()
+    now = int(datetime.now(timezone.utc).timestamp())
+    if auth_time is None or auth_time > now or now - auth_time > 300:
+        raise HTTPException(status_code=401, detail="Sign in again before deleting your account.")
+    account = db.get(UserAccount, owner_id)
+    if account is None:
+        raise HTTPException(status_code=404, detail="Account not found.")
+    account.status = "deleting"
+    db.commit()
+    try:
+        delete_firebase_user(owner_id)
+    except Exception as exc:
+        account.status = "active"
+        db.commit()
+        raise HTTPException(status_code=502, detail="Could not delete the authentication account. No workspace records were removed.") from exc
+
+    application_ids = select(Application.id).where(Application.owner_id == owner_id)
+    draft_ids = select(EmailDraft.id).where(EmailDraft.owner_id == owner_id)
+    profile_ids = select(CandidateProfile.id).where(CandidateProfile.owner_id == owner_id)
+    db.execute(delete(EmailHistory).where(EmailHistory.email_draft_id.in_(draft_ids)))
+    db.execute(delete(ApplicationEvent).where(ApplicationEvent.application_id.in_(application_ids)))
+    db.execute(delete(FollowUp).where(FollowUp.application_id.in_(application_ids)))
+    db.execute(delete(JobMatch).where(JobMatch.profile_id.in_(profile_ids)))
+    db.execute(delete(EmailDraft).where(EmailDraft.owner_id == owner_id))
+    db.execute(delete(Application).where(Application.owner_id == owner_id))
+    db.execute(delete(CompanyResearch).where(CompanyResearch.owner_id == owner_id))
+    db.execute(delete(RecruiterContact).where(RecruiterContact.owner_id == owner_id))
+    db.execute(delete(JobSource).where(JobSource.owner_id == owner_id))
+    db.execute(delete(IntegrationAccount).where(IntegrationAccount.owner_id == owner_id))
+    db.execute(delete(OAuthState).where(OAuthState.owner_id == owner_id))
+    db.execute(delete(CandidateProfile).where(CandidateProfile.owner_id == owner_id))
+    db.execute(delete(UserAccount).where(UserAccount.uid == owner_id))
+    db.commit()
+    return Response(status_code=204)
 
 
 @router.get("/profile", response_model=ProfileRead)
