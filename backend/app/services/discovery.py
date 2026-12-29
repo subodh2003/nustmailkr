@@ -98,7 +98,7 @@ def _candidate_country(profile: CandidateProfile) -> tuple[str | None, str | Non
         if country in raw or (country == "united states" and "usa" in raw) or (country == "united kingdom" and "uk" in raw):
             return code, slug, label
     if any(city in raw for city in _INDIA_CITIES):
-        return "IN", "india", "India"
+        return "IN", "apac", "India"
     return None, None, None
 
 
@@ -214,8 +214,6 @@ def _normalized_job(item: dict[str, Any], provider: str, candidate_country: str 
         arrangement = _clean(_pick(item, "work_arrangement", "arrangement", "workplace_type")).lower()
         remote = "remote" in arrangement or bool(item.get("remote"))
         remote_countries = _skills(_pick(item, "remote_countries", "remoteCountries"))
-        if not remote_countries and remote and candidate_country:
-            remote_countries = [candidate_country]
         employment = _clean(_pick(item, "employment_type", "job_type", "type"))
         experience = _clean(_pick(item, "experience_level", "seniority", "level"))
         if experience.lower() == "entry":

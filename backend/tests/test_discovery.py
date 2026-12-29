@@ -114,3 +114,26 @@ def test_india_uses_jobicy_apac_filter_and_candidate_geo_is_not_assumed():
     assert _jobicy_remote_countries("Anywhere", "India") == ["anywhere"]
     assert _jobicy_remote_countries("Australia", "India") == ["australia"]
     assert _jobicy_remote_countries("Europe", "India") == ["europe"]
+
+
+def test_yubhub_remote_eligibility_is_not_assumed_without_country_metadata():
+    item = {
+        "id": "remote-yb-1",
+        "title": "Remote Backend Engineer",
+        "company": "Example Remote Company",
+        "location": "Remote",
+        "work_arrangement": "remote",
+        "source_url": "https://careers.example.test/jobs/remote-yb-1",
+    }
+    result = _normalized_job(item, "yubhub", "India")
+    assert result is not None
+    assert result["remote"] is True
+    assert result["remote_countries"] == []
+
+
+def test_indian_city_profile_uses_apac_jobicy_region():
+    profile = SimpleNamespace(
+        location="Pune, Maharashtra",
+        preferences={"preferred_locations": ["Pune"]},
+    )
+    assert _candidate_country(profile) == ("IN", "apac", "India")
