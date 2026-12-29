@@ -193,7 +193,7 @@ export default function App() {
     Settings: "Keep your candidate profile and matching rules up to date.",
   };
 
-  if (!user || !user.emailVerified) {
+  if (!user || !user.emailVerified || !account) {
     return <AuthGate user={user} ready={authReady} error={error} onRefresh={async () => {
       if (!auth?.currentUser) return;
       setApiAccessToken(await auth.currentUser.getIdToken(true));
@@ -214,7 +214,7 @@ export default function App() {
         await refresh();
       } catch (e) { setError(e instanceof Error ? e.message : "Could not save consent."); }
       finally { setBusy(false); }
-    }} busy={busy} error={error} />;
+    }} busy={busy} error={error} onDeleted={() => { setApiAccessToken(null); if (auth) void signOut(auth); }} />;
   }
 
   return <div className="app-shell">
@@ -548,9 +548,11 @@ function ProfileSettings({ profile, onSave, busy }: { profile: Profile; onSave: 
   </form>;
 }
 
-function ConsentGate({ account, onAccept, busy, error }: { account: Account; onAccept: () => Promise<void>; busy: boolean; error: string }) {
+function ConsentGate({ account, onAccept, busy, error, onDeleted }: {
+  account: Account; onAccept: () => Promise<void>; busy: boolean; error: string; onDeleted: () => void;
+}) {
   const [accepted, setAccepted] = useState(false);
-  return <div className="login-shell"><form className="panel login-panel" onSubmit={(event) => { event.preventDefault(); if (accepted) void onAccept(); }}>
+  return <div className="login-shell"><section className="panel login-panel">
     <div className="brand"><div className="brand-mark">N</div><div><b>NustMail</b><small>ACCOUNT CONSENT</small></div></div>
     <h1>Review updated policies</h1>
     <p>Before using your workspace, review the current legal documents and confirm your acceptance. Your consent version and timestamp are recorded with your account.</p>
@@ -558,9 +560,9 @@ function ConsentGate({ account, onAccept, busy, error }: { account: Account; onA
     <p><a href="/legal/privacy-policy.html" target="_blank" rel="noreferrer">Privacy Policy · {account.required_privacy_version}</a></p>
     {error && <div className="alert alert-error">{error}</div>}
     <label className="consent-check"><input type="checkbox" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} /><span>I have read and agree to both documents.</span></label>
-    <button className="btn btn-primary" disabled={busy || !accepted}>{busy ? "Saving…" : "Accept and continue"}</button>
-    <small>You can request an export or deletion of your account data from account settings.</small>
-  </form></div>;
+    <button type="button" className="btn btn-primary" disabled={busy || !accepted} onClick={() => void onAccept()}>{busy ? "Saving…" : "Accept and continue"}</button>
+    <AccountSettings email={account.email} onDeleted={onDeleted} />
+  </section></div>;
 }
 
 function UsageSettings({ usage }: { usage: AccountUsage }) {
