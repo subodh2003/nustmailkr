@@ -39,7 +39,7 @@ export type GmailStatus = { configured: boolean; connected_accounts: string[] };
 export type EmailDraft = {
   id: number; job_id: number; contact_id: number | null; recipient: string | null;
   subject: string; body: string; status: string; resume_attachment_required: boolean; resume_filename: string | null;
-  approved_at: string | null; sent_at: string | null; resume_filename: string | null; created_at: string;
+  approved_at: string | null; sent_at: string | null; created_at: string;
 };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
