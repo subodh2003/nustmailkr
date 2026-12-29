@@ -11,7 +11,7 @@ NustMail is a free-first, multi-user job-search workspace. Each user has a priva
 - Initial Free plan caps: 50 active applications, 10 saved public job boards, 5 Gmail sends per account per UTC day, 25 MiB cumulative resume attachments per account (5 MiB maximum per file). These caps are visible and enforced server-side; closed/rejected applications no longer count as active. Caps can be revised only with clear notice and still do not trigger payments.
 - Usage limits must be visible and enforced by stopping the affected feature at the configured cap. If a provider quota is exhausted, the feature pauses; template-based drafting remains available.
 - Each user connects their own Gmail account. Sending requires an approved draft, verified recipient and uploaded PDF.
-- Never launch production while the Privacy Policy and Terms of Service remain marked DRAFT.
+- Never launch public registration while the Privacy Policy and Terms of Service remain marked DRAFT.
 
 ## Architecture
 
@@ -21,7 +21,27 @@ NustMail is a free-first, multi-user job-search workspace. Each user has a priva
 - Data: owner_id scopes profiles, saved boards, company research, contacts, drafts, applications, Gmail accounts and related histories. Public job listings are shared.
 - Gmail: user-specific OAuth state, encrypted tokens, message-metadata-only reply sync and user-scoped sent/reply history. Users can disconnect Gmail; local tokens are removed even if Google revocation needs manual completion.
 - Daily discovery: GitHub Actions calls protected maintenance endpoints using a separate server-side secret. It is never sent to browser clients.
-- Hosting target: Render Free frontend/API + Neon Free PostgreSQL. This is a demo/low-traffic target with sleep, quota, availability and retention limitations—not a production uptime guarantee.
+- Hosting target: Render Free frontend/API + Neon Free PostgreSQL. This is a private preview/low-traffic target with sleep, quota, availability and retention limitations—not a production uptime guarantee.
+
+## Private preview deployment
+
+Use `render-preview.yaml` in Render's **New > Blueprint** flow and select the `dev` branch. This is deliberately separate from the production `render.yaml`.
+
+- The frontend is hosted as a free static site; the API is a Free web service; the database is a separate Neon Free PostgreSQL project. Choose the Singapore region for the Render API and Neon database when available.
+- The API requires Firebase Admin credentials, a persistent PostgreSQL URL and `PREVIEW_ALLOWED_UIDS`. Only exact Firebase UIDs in that server-side allowlist can access private API routes. Empty allowlists fail startup. API docs are disabled in preview.
+- Public hosted sign-up is disabled and both legal versions remain `draft`. Gmail sends are disabled. No daily system scheduler token is configured.
+- To create the owner test account, use the local frontend only: set `VITE_PREVIEW_SIGNUP_ENABLED=true` in your uncommitted `frontend/.env.local`, create an account, verify the email, and copy its Firebase UID from Firebase Authentication > Users. Then add that UID to `PREVIEW_ALLOWED_UIDS` in Render. Set the local flag back to `false` after account creation. Do not set the flag to true on the hosted static site.
+- The preview uses a non-public test account. Do not invite other users or store sensitive/irreplaceable data. Back up database content independently.
+- Never put Firebase service-account JSON, database URLs or other secrets in GitHub, chat, source files or browser variables. Enter them directly in provider dashboards.
+- Keep all services on Free plans. Review each dashboard's cost summary before confirming; do not add a payment method or upgrade. Free-plan availability and quotas may change.
+
+### Preview provider setup
+
+1. Create a Neon Free project in Singapore and copy its pooled or direct PostgreSQL connection string with SSL enabled.
+2. In Render, create a Blueprint from the `dev` branch with Blueprint path `render-preview.yaml`; review that both services are Free and no paid database or add-on is selected.
+3. Enter the Neon `DATABASE_URL`, Firebase project ID, private Firebase service-account JSON and owner UID when prompted. Enter the Firebase web app values for the static frontend.
+4. Add the Render frontend hostname to Firebase Authentication's authorised domains.
+5. Wait for the API and static-site deploys. Verify `/health` returns `environment: preview`, then sign in with the allowlisted verified account.
 
 ## Authentication setup
 
@@ -34,21 +54,23 @@ Frontend build-time variables (public Firebase web app configuration):
 - VITE_FIREBASE_APP_ID
 - VITE_TERMS_VERSION
 - VITE_PRIVACY_VERSION
+- VITE_PREVIEW_SIGNUP_ENABLED (local owner-account bootstrap only; false on hosted preview)
 
 Backend environment:
 - FIREBASE_PROJECT_ID
 - FIREBASE_SERVICE_ACCOUNT_JSON (private service-account JSON; never commit or expose it)
-- TERMS_VERSION and PRIVACY_VERSION (must match frontend values and final published documents)
-- FREE_DAILY_EMAIL_LIMIT (initial Free cap: 5 per account per UTC day)
+- PREVIEW_ALLOWED_UIDS (comma-separated Firebase UID allowlist; required for private preview)
+- TERMS_VERSION and PRIVACY_VERSION (must match the published final documents before public launch)
+- FREE_DAILY_EMAIL_LIMIT (set to 0 in preview; initial future Free cap: 5 per account per UTC day)
 - FREE_SAVED_BOARD_LIMIT (initial Free cap: 10 saved job boards per account)
 - FREE_ACTIVE_APPLICATION_LIMIT (initial Free cap: 50 active applications per account)
 - FREE_ACCOUNT_RESUME_STORAGE_LIMIT_BYTES (initial Free cap: 25 MiB cumulative PDF attachments per account)
-- APP_ACCESS_TOKEN (server-side scheduler secret only)
+- APP_ACCESS_TOKEN (server-side scheduler secret only; omit in preview)
 - DATABASE_URL
 - APP_SECRET_KEY and TOKEN_ENCRYPTION_KEY for Gmail OAuth state and token encryption
 - GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI
 
-Do not paste secrets in chat or commit them. Set them in provider dashboards. Production startup refuses to start while legal version variables are still draft or Firebase service credentials are missing. Account registration remains disabled in the frontend until non-draft policy versions are configured.
+Do not paste secrets in chat or commit them. Set them in provider dashboards. Production startup refuses to start while legal version variables are still draft or Firebase service credentials are missing. Account registration remains disabled in the hosted preview; production registration requires non-draft policy versions and legal sign-off.
 
 ## Legal documents and India launch gate
 
@@ -60,7 +82,7 @@ Do not treat a brand name and email address as a substitute for any mandatory di
 
 DPDP commencement is phased by the 13 November 2025 notifications. The main provisions in sections 3–17 and Rules 3, 5–16, 22 and 23 are scheduled for the 18-month stage (around 13 May 2027); the one-year stage is limited to the provisions specified in the commencement notifications. Re-check the Gazette for any later amendment before launch. Until then, assess any applicable existing IT Act / SPDI and intermediary obligations separately.
 
-Also confirm actual providers, data locations, data retention/deletion, security controls, grievance handling, public mailbox readiness and policy wording. Only after legal review and factual sign-off should final documents be published and matching non-draft version identifiers configured on frontend and backend. Registration and production launch must remain disabled while these checks are incomplete.
+Also confirm actual providers, data locations, data retention/deletion, security controls, grievance handling, public mailbox readiness and policy wording. Only after legal review and factual sign-off should final documents be published and matching non-draft version identifiers configured on frontend and backend. Public registration and production launch must remain disabled while these checks are incomplete.
 
 ## Data migration and legacy records
 
