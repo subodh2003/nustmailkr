@@ -35,6 +35,16 @@ export type Contact = {
   linkedin_url: string | null; public_email: string | null; evidence_url: string;
   verified: boolean; created_at: string;
 };
+
+export type SourceBoard = {
+  id: number; kind: string; board_key: string; company_name: string;
+  enabled: boolean; last_fetched_at: string | null;
+};
+export type SourceRefreshResult = {
+  refreshed: number; failed: number;
+  results: Array<Record<string, unknown>>;
+};
+
 export type GmailStatus = { configured: boolean; connected_accounts: string[] };
 export type EmailDraft = {
   id: number; job_id: number; contact_id: number | null; recipient: string | null;
@@ -66,6 +76,12 @@ export const api = {
     request<{ fetched: number; inserted: number; duplicates: number; skipped: number }>(
       "/sources/" + kind + "/" + encodeURIComponent(board) + "/ingest" +
       (companyName ? "?company_name=" + encodeURIComponent(companyName) : ""), { method: "POST" }),
+  sources: () => request<SourceBoard[]>("/sources"),
+  registerSource: (payload: { kind: string; board_key: string; company_name: string; enabled: boolean }) =>
+    request<SourceBoard>("/sources", { method: "POST", body: JSON.stringify(payload) }),
+  updateSource: (id: number, enabled: boolean) =>
+    request<SourceBoard>("/sources/" + id, { method: "PATCH", body: JSON.stringify({ enabled }) }),
+  refreshSources: () => request<SourceRefreshResult>("/sources/refresh", { method: "POST" }),
   applications: () => request<Application[]>("/applications"),
   createApplication: (job_id: number) => request<Application>("/applications", { method: "POST", body: JSON.stringify({ job_id, status: "Discovered" }) }),
   updateApplication: (id: number, status: string) => request<Application>("/applications/" + id, { method: "PATCH", body: JSON.stringify({ status }) }),
