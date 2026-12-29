@@ -217,7 +217,7 @@ export default function App() {
 
   return <div className="app-shell">
     <aside className="sidebar">
-      <div className="brand"><div className="brand-mark">J</div><div><b>Jobspace</b><small>PERSONAL WORKSPACE</small></div></div>
+      <div className="brand"><div className="brand-mark">N</div><div><b>NustMail</b><small>YOUR PRIVATE WORKSPACE</small></div></div>
       <div className="nav-label">WORKSPACE</div>
       <nav>{pages.map((item) => <button key={item} className={"nav-item " + (page === item ? "active" : "")} onClick={() => setPage(item)}>
         <span className="nav-dot">{item === "Overview" ? "◫" : item === "Discover Jobs" ? "⌕" : item === "Shortlisted" ? "☆" : item === "Company Research" ? "◉" : item === "Recruiter Contacts" ? "♙" : item === "Email Drafts" ? "✉" : item === "Applications" ? "▤" : "⚙"}</span>{item}
@@ -225,8 +225,8 @@ export default function App() {
         {item === "Email Drafts" && drafts.some((d) => d.status === "Draft") && <span className="nav-count">{drafts.filter((d) => d.status === "Draft").length}</span>}
       </button>)}</nav>
       <div className="sidebar-bottom">
-        <div className="candidate-mini"><div className="avatar">{profile?.full_name?.split(" ").map((x) => x[0]).join("").slice(0, 2) || "SW"}</div><div><b>{profile?.full_name ?? "Candidate"}</b><small>{profile?.location ?? "Loading profile"}</small></div></div>
-        <span className="api-state"><i /> API workspace</span>
+        <div className="candidate-mini"><div className="avatar">{profile?.full_name?.split(" ").map((x) => x[0]).join("").slice(0, 2) || "U"}</div><div><b>{profile?.full_name ?? "Candidate"}</b><small>{profile?.location ?? "Loading profile"}</small></div></div>
+        <span className="api-state"><i /> Free account</span>
       </div>
     </aside>
 
