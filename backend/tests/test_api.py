@@ -380,18 +380,20 @@ def test_resume_storage_limit_is_account_scoped_and_allows_replacement(client: T
     assert first_draft.status_code == 201
     assert second_draft.status_code == 201
 
+    first_draft_id = first_draft.json()["id"]
+    second_draft_id = second_draft.json()["id"]
     first_upload = client.post(
-        f"/api/email-drafts/{first_draft.json()[\"id\"]}/resume",
+        f"/api/email-drafts/{first_draft_id}/resume",
         headers=headers, files={"file": ("resume.pdf", b"%PDF-123", "application/pdf")},
     )
     assert first_upload.status_code == 200
     replacement = client.post(
-        f"/api/email-drafts/{first_draft.json()[\"id\"]}/resume",
+        f"/api/email-drafts/{first_draft_id}/resume",
         headers=headers, files={"file": ("resume-v2.pdf", b"%PDF-456", "application/pdf")},
     )
     assert replacement.status_code == 200
     blocked = client.post(
-        f"/api/email-drafts/{second_draft.json()[\"id\"]}/resume",
+        f"/api/email-drafts/{second_draft_id}/resume",
         headers=headers, files={"file": ("resume.pdf", b"%PDF-789", "application/pdf")},
     )
     assert blocked.status_code == 413
