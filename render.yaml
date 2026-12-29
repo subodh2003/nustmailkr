@@ -16,7 +16,9 @@ services:
       - key: FIREBASE_PROJECT_ID
         sync: false
       - key: FREE_DAILY_EMAIL_LIMIT
-        value: "0"
+        value: "5"
+      - key: FREE_ACTIVE_APPLICATION_LIMIT
+        value: "50"
       - key: FIREBASE_SERVICE_ACCOUNT_JSON
         sync: false
       - key: TERMS_VERSION
