@@ -307,6 +307,32 @@ def test_free_email_and_ai_features_are_disabled_by_default(client: TestClient, 
     usage = client.get("/api/account/usage", headers=headers)
     assert usage.status_code == 200
     assert usage.json()["email_sends_limit"] == 0
+    assert usage.json()["active_application_limit"] == 50
+    assert usage.json()["active_applications"] == 0
     assert usage.json()["email_sending_enabled"] is False
     assert usage.json()["ai_generation_enabled"] is False
     assert usage.json()["template_drafts_available"] is True
+
+
+def test_free_active_application_limit_is_enforced_and_released_on_close(client: TestClient, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "free_active_application_limit", 1)
+    headers = {"x-test-user": "limited-apps", "x-test-email": "limited-apps@example.test"}
+    first_job = client.post("/api/jobs", json=job_payload())
+    assert first_job.status_code == 201
+    second_job_payload = job_payload()
+    second_job_payload["external_id"] = "job-2"
+    second_job_payload["source_url"] = "https://jobs.example.test/backend-role-2"
+    second_job = client.post("/api/jobs", json=second_job_payload)
+    assert second_job.status_code == 201
+
+    first_application = client.post("/api/applications", headers=headers, json={"job_id": first_job.json()["id"]})
+    assert first_application.status_code == 201
+    blocked = client.post("/api/applications", headers=headers, json={"job_id": second_job.json()["id"]})
+    assert blocked.status_code == 429
+
+    closed = client.patch(f"/api/applications/{first_application.json()[\"id\"]}", headers=headers, json={"status": "Closed"})
+    assert closed.status_code == 200
+    allowed = client.post("/api/applications", headers=headers, json={"job_id": second_job.json()["id"]})
+    assert allowed.status_code == 201
