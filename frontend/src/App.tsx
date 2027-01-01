@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, FormEvent, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { onIdTokenChanged, signOut, type User } from "firebase/auth";
 import { api, setApiAccessToken, Account, AccountUsage, Application, Contact, EmailDraft, GmailStatus, Job, MatchRow, Profile, Research, SourceBoard } from "./api";
 import AccountSettings from "./AccountSettings";
@@ -200,9 +200,33 @@ export default function App() {
       return;
     }
     applyWindow.opener = null;
-    const education = profile?.education.map((item) => Object.values(item).filter(Boolean).join(" · ")).join("\n") || "";
+    const entryValue = (entry: Record<string, unknown>, key: string) => {
+      const value = entry[key];
+      return Array.isArray(value) ? value.join(", ") : String(value ?? "");
+    };
+    const education = profile?.education.map((item, index) => [
+      "Education " + (index + 1),
+      "Qualification: " + entryValue(item, "degree"),
+      "Field: " + entryValue(item, "field"),
+      "Institution: " + entryValue(item, "institution"),
+      "Location: " + entryValue(item, "location"),
+      "Study period: " + [entryValue(item, "start_year"), entryValue(item, "graduation_year")].filter(Boolean).join("–"),
+      "Grade: " + [entryValue(item, "grade_value"), entryValue(item, "grade_type"), entryValue(item, "grade_scale")].filter(Boolean).join(" "),
+      "Relevant coursework: " + entryValue(item, "coursework"),
+      "Academic highlights: " + entryValue(item, "honors"),
+    ].filter((line) => !line.endsWith(": ")).join("\n")).join("\n\n") || "";
     const experience = profile?.work_experience.map((item) => Object.values(item).filter(Boolean).join(" · ")).join("\n") || "";
-    const projects = profile?.projects.map((item) => Object.values(item).filter(Boolean).join(" · ")).join("\n") || "";
+    const projects = profile?.projects.map((item, index) => [
+      "Project " + (index + 1) + ": " + entryValue(item, "name"),
+      "Role: " + entryValue(item, "role"),
+      "Summary: " + entryValue(item, "description"),
+      "Technologies: " + entryValue(item, "technologies"),
+      "Contributions: " + entryValue(item, "responsibilities"),
+      "Impact: " + entryValue(item, "impact"),
+      "Dates: " + [entryValue(item, "start_date"), entryValue(item, "end_date")].filter(Boolean).join(" – "),
+      "Project URL: " + entryValue(item, "project_url"),
+      "GitHub: " + entryValue(item, "github_url"),
+    ].filter((line) => !line.endsWith(": ")).join("\n")).join("\n\n") || "";
     const packet = [
       "CANDIDATE DETAILS",
       "Name: " + (profile?.full_name || ""),
@@ -703,6 +727,56 @@ function GmailSettings({ gmail, busy, onConnect, onSync, onDisconnect }: {
   </div>;
 }
 
+type ProfileEntry = Record<string, unknown>;
+
+function entryText(entry: ProfileEntry, key: string, aliases: string[] = []) {
+  const found = [key, ...aliases].map((name) => entry[name]).find((value) => value != null && value !== "");
+  return Array.isArray(found) ? found.join(", ") : String(found ?? "");
+}
+
+function normalizeEducationEntry(entry: ProfileEntry): ProfileEntry {
+  return {
+    ...entry,
+    degree: entryText(entry, "degree", ["qualification"]),
+    field: entryText(entry, "field", ["specialization", "course"]),
+    institution: entryText(entry, "institution", ["college", "university"]),
+    location: entryText(entry, "location"),
+    start_year: entryText(entry, "start_year", ["from_year"]),
+    graduation_year: entryText(entry, "graduation_year", ["year", "passing_year"]),
+    grade_type: entryText(entry, "grade_type"),
+    grade_value: entryText(entry, "grade_value", ["marks", "cgpa", "percentage"]),
+    grade_scale: entryText(entry, "grade_scale"),
+    coursework: entryText(entry, "coursework", ["relevant_coursework"]),
+    honors: entryText(entry, "honors", ["achievements"]),
+  };
+}
+
+function normalizeProjectEntry(entry: ProfileEntry): ProfileEntry {
+  return {
+    ...entry,
+    name: entryText(entry, "name", ["title", "project_name"]),
+    role: entryText(entry, "role", ["your_role"]),
+    description: entryText(entry, "description", ["summary"]),
+    technologies: entryText(entry, "technologies", ["tech_stack", "technology_stack"]),
+    responsibilities: entryText(entry, "responsibilities", ["contributions", "key_contributions"]),
+    impact: entryText(entry, "impact", ["result", "outcome"]),
+    start_date: entryText(entry, "start_date"),
+    end_date: entryText(entry, "end_date"),
+    project_url: entryText(entry, "project_url", ["url"]),
+    github_url: entryText(entry, "github_url", ["repository_url"]),
+  };
+}
+
+function hasEntryContent(entry: ProfileEntry) {
+  return Object.values(entry).some((value) =>
+    Array.isArray(value) ? value.length > 0 : String(value ?? "").trim().length > 0
+  );
+}
+
+function RequiredMark() {
+  return <span className="required-marker" aria-label="required">*</span>;
+}
+
 function ProfileSettings({ profile, onSave, busy }: { profile: Profile; onSave: (v: Partial<Profile>) => Promise<void>; busy: boolean }) {
   const prefs = profile.preferences || {};
   const field = (record: Record<string, unknown>, keys: string[]) => {
@@ -720,9 +794,13 @@ function ProfileSettings({ profile, onSave, busy }: { profile: Profile; onSave: 
   const [skills, setSkills] = useState(profile.skills.join(", "));
   const [github, setGithub] = useState(profile.github_url);
   const [linkedin, setLinkedin] = useState(profile.linkedin_url);
-  const [education, setEducation] = useState(lines(profile.education || [], [["degree", "qualification"], ["field", "specialization"], ["institution", "college", "university"], ["graduation_year", "year"]]));
+  const [educationEntries, setEducationEntries] = useState<ProfileEntry[]>(
+    (profile.education || []).map(normalizeEducationEntry)
+  );
   const [work, setWork] = useState(lines(profile.work_experience || [], [["title", "role"], ["company", "employer"], ["dates", "duration"], ["description"], ["technologies", "tech_stack"]]));
-  const [projects, setProjects] = useState(lines(profile.projects || [], [["name", "title"], ["description"], ["technologies", "tech_stack"], ["impact"]]));
+  const [projectEntries, setProjectEntries] = useState<ProfileEntry[]>(
+    (profile.projects || []).map(normalizeProjectEntry)
+  );
   const [mode, setMode] = useState(String(prefs.search_mode || "assisted"));
   const [roles, setRoles] = useState(Array.isArray(prefs.preferred_roles) ? (prefs.preferred_roles as string[]).join(", ") : "");
   const [locations, setLocations] = useState(Array.isArray(prefs.preferred_locations) ? (prefs.preferred_locations as string[]).join(", ") : "");
@@ -754,6 +832,20 @@ function ProfileSettings({ profile, onSave, busy }: { profile: Profile; onSave: 
       });
       return next;
     });
+  const updateEntry = (
+    setter: Dispatch<SetStateAction<ProfileEntry[]>>,
+    index: number,
+    key: string,
+    value: string,
+  ) => setter((current) => current.map((entry, i) => i === index ? { ...entry, [key]: value } : entry));
+  const addEntry = (
+    setter: React.Dispatch<React.SetStateAction<ProfileEntry[]>>,
+    entry: ProfileEntry,
+  ) => setter((current) => [...current, entry]);
+  const removeEntry = (
+    setter: React.Dispatch<React.SetStateAction<ProfileEntry[]>>,
+    index: number,
+  ) => setter((current) => current.filter((_, i) => i !== index));
   const toggleWorkMode = (value: string) => setWorkModes((current) =>
     current.includes(value) ? current.filter((item) => item !== value) : [...current, value]
   );
@@ -766,6 +858,24 @@ function ProfileSettings({ profile, onSave, busy }: { profile: Profile; onSave: 
     }
     if (!workModes.length) {
       setFormError("Choose at least one work arrangement.");
+      return;
+    }
+    const incompleteEducation = educationEntries.find((entry) =>
+      hasEntryContent(entry) && ["degree", "field", "institution", "graduation_year"].some((key) => !String(entry[key] ?? "").trim())
+    );
+    if (incompleteEducation) {
+      setFormError("Complete the required qualification, field of study, institution and passing year for each education entry.");
+      return;
+    }
+    const incompleteProject = projectEntries.find((entry) =>
+      hasEntryContent(entry) && ["name", "description", "technologies"].some((key) => !String(entry[key] ?? "").trim())
+    );
+    if (incompleteProject) {
+      setFormError("Complete the required project name, description and technology stack for each project.");
+      return;
+    }
+    if (educationEntries.some((entry) => String(entry.grade_value ?? "").trim() && !String(entry.grade_type ?? "").trim())) {
+      setFormError("Choose the grade type for each education mark you enter.");
       return;
     }
     const resumeRules = resumeProfiles.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
@@ -793,9 +903,29 @@ function ProfileSettings({ profile, onSave, busy }: { profile: Profile; onSave: 
       full_name: name, email, phone, location, availability,
       total_experience_years: experience.trim() ? Number(experience) : null,
       skills: split(skills), github_url: github, linkedin_url: linkedin,
-      education: parseRows(education, ["degree", "field", "institution", "graduation_year"], profile.education || []),
+      education: educationEntries.filter(hasEntryContent).map((entry) => ({
+        ...entry,
+        degree: String(entry.degree).trim(),
+        field: String(entry.field).trim(),
+        institution: String(entry.institution).trim(),
+        graduation_year: String(entry.graduation_year).trim(),
+        grade_value: String(entry.grade_value ?? "").trim(),
+        grade_type: String(entry.grade_type ?? "").trim(),
+      })),
       work_experience: parseRows(work, ["title", "company", "dates", "description", "technologies"], profile.work_experience || [], ["technologies"]),
-      projects: parseRows(projects, ["name", "description", "technologies", "impact"], profile.projects || [], ["technologies"]),
+      projects: projectEntries.filter(hasEntryContent).map((entry) => ({
+        ...entry,
+        name: String(entry.name).trim(),
+        description: String(entry.description).trim(),
+        technologies: String(entry.technologies).split(",").map((item) => item.trim()).filter(Boolean),
+        role: String(entry.role ?? "").trim(),
+        responsibilities: String(entry.responsibilities ?? "").trim(),
+        impact: String(entry.impact ?? "").trim(),
+        start_date: String(entry.start_date ?? "").trim(),
+        end_date: String(entry.end_date ?? "").trim(),
+        project_url: String(entry.project_url ?? "").trim(),
+        github_url: String(entry.github_url ?? "").trim(),
+      })),
       preferences: nextPreferences,
     });
   };
@@ -816,10 +946,58 @@ function ProfileSettings({ profile, onSave, busy }: { profile: Profile; onSave: 
     </section>
     <section className="panel settings-card">
       <div className="panel-head"><div><h2>Education, experience and projects</h2><p>Add one entry per line. You don't need to write code or JSON.</p></div></div>
-      <div className="form-grid">
-        <label className="span-two">Education<textarea rows={3} value={education} onChange={(e) => setEducation(e.target.value)} placeholder={"M.Sc. Computer Science | Computer Science | University | 2026"} /><small>Format: Degree | subject | college or university | graduation year</small></label>
-        <label className="span-two">Work experience<textarea rows={3} value={work} onChange={(e) => setWork(e.target.value)} placeholder={"Backend Developer Intern | Company | 2025 | Built APIs | Python, PostgreSQL"} /><small>Format: Job title | company | dates | what you did | technologies</small></label>
-        <label className="span-two">Projects<textarea rows={4} value={projects} onChange={(e) => setProjects(e.target.value)} placeholder={"Remote KV Cache Vault | Built a Go key-value server | Go, Redis | 70k requests/second"} /><small>Format: Project name | what it does | technologies | result or impact</small></label>
+      <p className="required-legend"><span aria-hidden="true">*</span> Required when you add an entry. Academic marks are optional.</p>
+      <div className="entry-section">
+        <div className="entry-section-head">
+          <div><h3>Education</h3><p>Add each degree, diploma or certification separately.</p></div>
+          <button type="button" className="btn btn-secondary" onClick={() => addEntry(setEducationEntries, {
+            degree: "", field: "", institution: "", location: "", start_year: "", graduation_year: "",
+            grade_type: "", grade_value: "", grade_scale: "", coursework: "", honors: "",
+          })}>+ Add education</button>
+        </div>
+        {educationEntries.length ? educationEntries.map((entry, index) => <article className="profile-entry-card" key={index}>
+          <div className="profile-entry-head"><b>Education {index + 1}</b><button type="button" className="entry-remove" onClick={() => removeEntry(setEducationEntries, index)}>Remove</button></div>
+          <div className="form-grid">
+            <label>Degree / qualification <RequiredMark /><input required value={String(entry.degree ?? "")} onChange={(e) => updateEntry(setEducationEntries, index, "degree", e.target.value)} placeholder="M.Sc. Computer Science" /></label>
+            <label>Field of study / specialization <RequiredMark /><input required value={String(entry.field ?? "")} onChange={(e) => updateEntry(setEducationEntries, index, "field", e.target.value)} placeholder="Computer Science" /></label>
+            <label className="span-two">College / university / institution <RequiredMark /><input required value={String(entry.institution ?? "")} onChange={(e) => updateEntry(setEducationEntries, index, "institution", e.target.value)} placeholder="Savitribai Phule Pune University" /></label>
+            <label>Institution location<input value={String(entry.location ?? "")} onChange={(e) => updateEntry(setEducationEntries, index, "location", e.target.value)} placeholder="Pune, Maharashtra" /></label>
+            <label>Start year<input type="number" min="1950" max="2100" value={String(entry.start_year ?? "")} onChange={(e) => updateEntry(setEducationEntries, index, "start_year", e.target.value)} placeholder="2024" /></label>
+            <label>Year of passing / expected <RequiredMark /><input type="number" min="1950" max="2100" required value={String(entry.graduation_year ?? "")} onChange={(e) => updateEntry(setEducationEntries, index, "graduation_year", e.target.value)} placeholder="2026" /></label>
+            <label>Grade type<select value={String(entry.grade_type ?? "")} onChange={(e) => updateEntry(setEducationEntries, index, "grade_type", e.target.value)}><option value="">Select if entering marks</option><option value="CGPA">CGPA</option><option value="Percentage">Percentage</option><option value="Marks">Marks obtained</option><option value="GPA">GPA</option><option value="Grade">Letter grade</option></select></label>
+            <label>Grade / marks<input value={String(entry.grade_value ?? "")} onChange={(e) => updateEntry(setEducationEntries, index, "grade_value", e.target.value)} placeholder="7.93, 82%, 785/1000, Distinction" /></label>
+            <label>Scale / maximum marks<input value={String(entry.grade_scale ?? "")} onChange={(e) => updateEntry(setEducationEntries, index, "grade_scale", e.target.value)} placeholder="Out of 10, out of 1000" /></label>
+            <label className="span-two">Relevant subjects / coursework<textarea rows={2} value={String(entry.coursework ?? "")} onChange={(e) => updateEntry(setEducationEntries, index, "coursework", e.target.value)} placeholder="Data Structures, Operating Systems, Database Management…" /></label>
+            <label className="span-two">Honours, achievements or academic highlights<textarea rows={2} value={String(entry.honors ?? "")} onChange={(e) => updateEntry(setEducationEntries, index, "honors", e.target.value)} placeholder="Rank, scholarship, distinction or relevant achievement" /></label>
+          </div>
+        </article>) : <div className="entry-empty">No education entries yet. Select “Add education” to enter your qualifications.</div>}
+      </div>
+      <div className="form-grid experience-entry-field">
+        <label className="span-two">Work experience<textarea rows={3} value={work} onChange={(e) => setWork(e.target.value)} placeholder={"Backend Developer Intern | Company | 2025 | Built APIs | Python, PostgreSQL"} /><small>One entry per line: job title | company | dates | what you did | technologies</small></label>
+      </div>
+      <div className="entry-section">
+        <div className="entry-section-head">
+          <div><h3>Projects</h3><p>Describe what you built, your contribution, the stack and measurable outcomes.</p></div>
+          <button type="button" className="btn btn-secondary" onClick={() => addEntry(setProjectEntries, {
+            name: "", role: "", description: "", technologies: "", responsibilities: "", impact: "",
+            start_date: "", end_date: "", project_url: "", github_url: "",
+          })}>+ Add project</button>
+        </div>
+        {projectEntries.length ? projectEntries.map((entry, index) => <article className="profile-entry-card" key={index}>
+          <div className="profile-entry-head"><b>Project {index + 1}</b><button type="button" className="entry-remove" onClick={() => removeEntry(setProjectEntries, index)}>Remove</button></div>
+          <div className="form-grid">
+            <label>Project name <RequiredMark /><input required value={String(entry.name ?? "")} onChange={(e) => updateEntry(setProjectEntries, index, "name", e.target.value)} placeholder="Remote KV Cache Vault" /></label>
+            <label>Your role<input value={String(entry.role ?? "")} onChange={(e) => updateEntry(setProjectEntries, index, "role", e.target.value)} placeholder="Backend developer / Individual project" /></label>
+            <label className="span-two">Project summary <RequiredMark /><textarea required rows={3} value={String(entry.description ?? "")} onChange={(e) => updateEntry(setProjectEntries, index, "description", e.target.value)} placeholder="What problem does it solve? Who is it for? How does it work?" /></label>
+            <label className="span-two">Technologies / tools used <RequiredMark /><input required value={String(entry.technologies ?? "")} onChange={(e) => updateEntry(setProjectEntries, index, "technologies", e.target.value)} placeholder="Go, PostgreSQL, Redis, Docker" /><small>Separate technologies with commas.</small></label>
+            <label className="span-two">Your contributions / key features<textarea rows={3} value={String(entry.responsibilities ?? "")} onChange={(e) => updateEntry(setProjectEntries, index, "responsibilities", e.target.value)} placeholder="Implemented APIs, concurrency control, authentication, tests…" /></label>
+            <label className="span-two">Outcome / impact<textarea rows={2} value={String(entry.impact ?? "")} onChange={(e) => updateEntry(setProjectEntries, index, "impact", e.target.value)} placeholder="Include measurable results where available (for example throughput, latency or users)." /></label>
+            <label>Start date<input type="month" value={String(entry.start_date ?? "")} onChange={(e) => updateEntry(setProjectEntries, index, "start_date", e.target.value)} /></label>
+            <label>End date<input type="month" value={String(entry.end_date ?? "")} onChange={(e) => updateEntry(setProjectEntries, index, "end_date", e.target.value)} /></label>
+            <label>Project / live URL<input type="url" value={String(entry.project_url ?? "")} onChange={(e) => updateEntry(setProjectEntries, index, "project_url", e.target.value)} placeholder="https://…" /></label>
+            <label>GitHub repository URL<input type="url" value={String(entry.github_url ?? "")} onChange={(e) => updateEntry(setProjectEntries, index, "github_url", e.target.value)} placeholder="https://github.com/…" /></label>
+          </div>
+        </article>) : <div className="entry-empty">No projects yet. Add projects to improve job matching and application details.</div>}
       </div>
     </section>
     <section className="panel settings-card">
