@@ -200,9 +200,9 @@ export default function App() {
       return;
     }
     applyWindow.opener = null;
-    const education = profile?.education.map((item) => Object.values(item).filter(Boolean).join(" · ")).join("\\n") || "";
-    const experience = profile?.work_experience.map((item) => Object.values(item).filter(Boolean).join(" · ")).join("\\n") || "";
-    const projects = profile?.projects.map((item) => Object.values(item).filter(Boolean).join(" · ")).join("\\n") || "";
+    const education = profile?.education.map((item) => Object.values(item).filter(Boolean).join(" · ")).join("\n") || "";
+    const experience = profile?.work_experience.map((item) => Object.values(item).filter(Boolean).join(" · ")).join("\n") || "";
+    const projects = profile?.projects.map((item) => Object.values(item).filter(Boolean).join(" · ")).join("\n") || "";
     const packet = [
       "CANDIDATE DETAILS",
       "Name: " + (profile?.full_name || ""),
@@ -219,7 +219,7 @@ export default function App() {
       experience,
       "PROJECTS",
       projects,
-    ].join("\\n");
+    ].join("\n");
     try {
       const copying = navigator.clipboard.writeText(packet);
       const existing = applications.some((item) => item.job_id === jobId);
