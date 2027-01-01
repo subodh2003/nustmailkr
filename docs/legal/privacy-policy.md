@@ -100,7 +100,7 @@ NustMail retains your account and workspace records while your account remains a
 
 You can export your account data and request deletion through account settings. When an account deletion request completes, NustMail deletes the Firebase Authentication account and the account-owned records from the primary application database, including profile data, uploaded resumes, applications, research, contacts, drafts, Gmail connection records and email metadata.
 
-NustMail's database provider maintains a limited restore-history window, and provider logs or any separately created recovery snapshots may persist for their applicable retention periods. A deletion from the live database therefore may not instantly erase every backup or recovery copy. Provider retention periods and available controls can change.
+The production Neon database is configured with a six-hour restore-history window on the current Free setup. A deletion from the live database may therefore remain recoverable within that window. Provider logs and any separately created recovery snapshots may persist for their own retention periods. Provider retention periods and available controls can change.
 
 If Gmail is connected, NustMail attempts to revoke its Google authorization before completing account deletion. If revocation fails or cannot be confirmed, the deletion request may be paused; revoke NustMail from Google Account connections and retry. Emails already delivered remain in Gmail unless you delete them there.
 
