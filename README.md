@@ -72,17 +72,16 @@ Backend environment:
 
 Do not paste secrets in chat or commit them. Set them in provider dashboards. Production startup refuses to start while legal version variables are still draft or Firebase service credentials are missing. Account registration remains disabled in the hosted preview; production registration requires non-draft policy versions and legal sign-off.
 
-## Legal documents and India launch gate
+## Published legal documents and registration
 
-See [the internal India launch compliance review](docs/legal/india-launch-compliance-review.md) for the current statutory checks, pending classification questions and launch blockers.
-
-The documents under docs/legal/ and frontend/public/legal/ are working drafts, not legal advice or effective policies. Public-facing drafts use the NustMail service identity and do not publish the individual operator's personal name or residential address. The proposed support/privacy mailbox is nustmail.support@gmail.com; it must be created, secured and monitored before launch.
-
-Do not treat a brand name and email address as a substitute for any mandatory disclosure. Before public launch, obtain Indian-law review of whether the actual service falls within the Consumer Protection (E-Commerce) Rules, 2020 (including the 2026 amendment effective 1 January 2027), the IT Act / SPDI Rules during the DPDP transition, or the IT Intermediary Rules. If a rule applies and requires a legal name, principal geographic address, named grievance officer or other particulars, meet it through a lawful operating arrangement before launch. Never invent an address, officer or entity. Do not expose the operator's home address as a workaround.
-
-DPDP commencement is phased by the 13 November 2025 notifications. The main provisions in sections 3–17 and Rules 3, 5–16, 22 and 23 are scheduled for the 18-month stage (around 13 May 2027); the one-year stage is limited to the provisions specified in the commencement notifications. Re-check the Gazette for any later amendment before launch. Until then, assess any applicable existing IT Act / SPDI and intermediary obligations separately.
-
-Also confirm actual providers, data locations, data retention/deletion, security controls, grievance handling, public mailbox readiness and policy wording. Only after legal review and factual sign-off should final documents be published and matching non-draft version identifiers configured on frontend and backend. Public registration and production launch must remain disabled while these checks are incomplete.
+- Public Terms of Service and Privacy Policy are version **1.0.0**, effective **1 January 2027**: /legal/terms-of-service.html and /legal/privacy-policy.html.
+- The public [Grievance Redressal page](/legal/grievance-redressal.html) identifies the individual operator as Grievance Officer and lists the monitored service contact nustmail.support@gmail.com. The service stores user-submitted account records, so the baseline IT intermediary grievance disclosure is included.
+- The policy documents are issued by the operator and describe the current product. They are not represented as lawyer-reviewed or government-approved.
+- NustMail is currently free, does not collect payments, sell subscriptions or facilitate buyer/seller transactions. The Consumer Protection (E-Commerce) Rules applicability is assessed on that current non-transactional model and must be reassessed before introducing paid services, subscriptions, seller listings or marketplace transactions.
+- The Grievance Officer's name is published to meet the applicable intermediary disclosure. No residential address is published. The support mailbox is monitored.
+- Production configuration publishes the v1.0.0 policy versions and enables the normal Firebase registration path. The private preview remains a separate environment: both policy versions remain draft, signup remains off and the backend UID allowlist remains enforced.
+- Public production registration still requires the production Render services and database to be provisioned, Firebase Admin/web settings to be configured, and the production frontend hostname to be added to Firebase Authentication's authorised domains. Do not point public users at the private-preview database or relax the preview allowlist.
+- DPDP Act provisions scheduled for the 18-month commencement stage are due from 13 May 2027. Review notices, consent/withdrawal, retention, security and data-principal request handling before that commencement date and monitor for later Gazette changes.
 
 ## Data migration and legacy records
 
