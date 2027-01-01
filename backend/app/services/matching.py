@@ -40,8 +40,8 @@ def _has_phrase(text: str, phrase: str) -> bool:
 
 
 def _explicit_minimum_experience(text: str) -> float | None:
-    normalized = _norm(text)
-    if not normalized:
+    raw_text = re.sub(r"\\s+", " ", str(text or "").lower()).strip()
+    if not raw_text:
         return None
     patterns = (
         r"\b(?:at least|minimum(?: of)?|requires?|requiring)\s+(\d+(?:\.\d+)?)\s*(?:years?|yrs?)\b",
@@ -49,7 +49,7 @@ def _explicit_minimum_experience(text: str) -> float | None:
         r"\b(\d+(?:\.\d+)?)\s*(?:[+]|plus)?\s*(?:years?|yrs?)\s+(?:of\s+)?experience\b",
     )
     for pattern in patterns:
-        match = re.search(pattern, normalized)
+        match = re.search(pattern, raw_text)
         if match:
             return float(match.group(1))
     return None
