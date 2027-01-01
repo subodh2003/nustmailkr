@@ -318,7 +318,7 @@ export default function App() {
       <div className="brand"><div className="brand-mark">N</div><div><b>NustMail</b><small>YOUR PRIVATE WORKSPACE</small></div></div>
       <div className="nav-label">MENU</div>
       <nav aria-label="Main navigation">{pages.map((item) => <button key={item} className={"nav-item " + (page === item ? "active" : "")} aria-current={page === item ? "page" : undefined} onClick={() => setPage(item)}>
-        <span className="nav-dot">{item === "Home" ? "⌂" : item === "Find Jobs" ? "⌕" : item === "Shortlist" ? "☆" : item === "Outreach" ? "✉" : item === "Applications" ? "▤" : "⚙"}</span>{item}
+        <span className="nav-dot">{item === "Home" ? "⌂" : item === "Find Jobs" ? "⌕" : item === "Shortlist" ? "☆" : item === "Outreach" ? "✉" : item === "Applications" ? "▤" : item === "Auto Apply" ? "↗" : "⚙"}</span>{item}
         {item === "Applications" && applications.length > 0 && <span className="nav-count">{applications.length}</span>}
         {item === "Outreach" && drafts.some((d) => d.status === "Draft") && <span className="nav-count">{drafts.filter((d) => d.status === "Draft").length}</span>}
       </button>)}</nav>
@@ -419,7 +419,7 @@ export default function App() {
 function AutoApplyPage({ rows, applications, onPrepare }: {
   rows: MatchRow[]; applications: Application[]; onPrepare: (id: number) => void;
 }) {
-  const alreadyApplied = new Set(applications.filter((item) => item.status === "Applied").map((item) => item.job_id));
+  const alreadyApplied = new Set(applications.filter((item) => ["Applied", "Rejected", "Closed"].includes(item.status)).map((item) => item.job_id));
   const ready = rows.filter(({ job }) => job.active && Boolean(job.last_verified_at) && !alreadyApplied.has(job.id));
   return <section className="stack">
     <div className="panel">
