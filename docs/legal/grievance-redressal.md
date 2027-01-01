@@ -22,7 +22,7 @@ Do not include your password, OAuth tokens, full resume or unrelated personal in
 
 ## Handling and timelines
 
-NustMail will acknowledge a grievance within 24 hours and seek to resolve it within seven days of receipt. Where applicable law prescribes a shorter timeline for a specific type of report, NustMail will follow that timeline. We may ask for additional information needed to verify the account or investigate the report.
+NustMail will acknowledge a grievance within 24 hours and resolve it within seven days of receipt. Where applicable law prescribes a shorter timeline for a specific type of report, NustMail will follow that timeline. We may ask for additional information needed to verify the account or investigate the report.
 
 A record of the grievance, acknowledgement and resolution will be maintained for handling, security and legal-compliance purposes.
 
