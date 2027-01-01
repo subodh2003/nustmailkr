@@ -40,7 +40,7 @@ def _has_phrase(text: str, phrase: str) -> bool:
 
 
 def _explicit_minimum_experience(text: str) -> float | None:
-    raw_text = re.sub(r"\\s+", " ", str(text or "").lower()).strip()
+    raw_text = re.sub(r"\s+", " ", str(text or "").lower()).strip()
     if not raw_text:
         return None
     patterns = (
