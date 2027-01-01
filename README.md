@@ -70,7 +70,7 @@ Backend environment:
 - APP_SECRET_KEY and TOKEN_ENCRYPTION_KEY for Gmail OAuth state and token encryption
 - GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI
 
-Do not paste secrets in chat or commit them. Set them in provider dashboards. Production startup refuses to start while legal version variables are still draft or Firebase service credentials are missing. Account registration remains disabled in the hosted preview; production registration requires non-draft policy versions and legal sign-off.
+Do not paste secrets in chat or commit them. Set them in provider dashboards. Production startup refuses to start while legal version variables are still draft or Firebase service credentials are missing. Account registration remains disabled in the hosted preview; production registration requires the published, operator-approved policy versions and working Firebase configuration.
 
 ## Published legal documents and registration
 
