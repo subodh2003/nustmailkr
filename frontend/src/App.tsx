@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, FormEvent, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { onIdTokenChanged, signOut, type User } from "firebase/auth";
 import { api, setApiAccessToken, Account, AccountUsage, Application, Contact, EmailDraft, GmailStatus, Job, MatchRow, Profile, Research, SourceBoard } from "./api";
 import AccountSettings from "./AccountSettings";
@@ -200,9 +200,33 @@ export default function App() {
       return;
     }
     applyWindow.opener = null;
-    const education = profile?.education.map((item) => Object.values(item).filter(Boolean).join(" · ")).join("\n") || "";
+    const entryValue = (entry: Record<string, unknown>, key: string) => {
+      const value = entry[key];
+      return Array.isArray(value) ? value.join(", ") : String(value ?? "");
+    };
+    const education = profile?.education.map((item, index) => [
+      "Education " + (index + 1),
+      "Qualification: " + entryValue(item, "degree"),
+      "Field: " + entryValue(item, "field"),
+      "Institution: " + entryValue(item, "institution"),
+      "Location: " + entryValue(item, "location"),
+      "Study period: " + [entryValue(item, "start_year"), entryValue(item, "graduation_year")].filter(Boolean).join("–"),
+      "Grade: " + [entryValue(item, "grade_value"), entryValue(item, "grade_type"), entryValue(item, "grade_scale")].filter(Boolean).join(" "),
+      "Relevant coursework: " + entryValue(item, "coursework"),
+      "Academic highlights: " + entryValue(item, "honors"),
+    ].filter((line) => !line.endsWith(": ")).join("\n")).join("\n\n") || "";
     const experience = profile?.work_experience.map((item) => Object.values(item).filter(Boolean).join(" · ")).join("\n") || "";
-    const projects = profile?.projects.map((item) => Object.values(item).filter(Boolean).join(" · ")).join("\n") || "";
+    const projects = profile?.projects.map((item, index) => [
+      "Project " + (index + 1) + ": " + entryValue(item, "name"),
+      "Role: " + entryValue(item, "role"),
+      "Summary: " + entryValue(item, "description"),
+      "Technologies: " + entryValue(item, "technologies"),
+      "Contributions: " + entryValue(item, "responsibilities"),
+      "Impact: " + entryValue(item, "impact"),
+      "Dates: " + [entryValue(item, "start_date"), entryValue(item, "end_date")].filter(Boolean).join(" – "),
+      "Project URL: " + entryValue(item, "project_url"),
+      "GitHub: " + entryValue(item, "github_url"),
+    ].filter((line) => !line.endsWith(": ")).join("\n")).join("\n\n") || "";
     const packet = [
       "CANDIDATE DETAILS",
       "Name: " + (profile?.full_name || ""),
@@ -809,7 +833,7 @@ function ProfileSettings({ profile, onSave, busy }: { profile: Profile; onSave: 
       return next;
     });
   const updateEntry = (
-    setter: React.Dispatch<React.SetStateAction<ProfileEntry[]>>,
+    setter: Dispatch<SetStateAction<ProfileEntry[]>>,
     index: number,
     key: string,
     value: string,
