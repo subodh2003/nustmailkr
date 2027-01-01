@@ -15,7 +15,7 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: APP_ACCESS_TOKEN
-        sync: false
+        generateValue: true
       - key: FIREBASE_PROJECT_ID
         sync: false
       - key: FREE_DAILY_EMAIL_LIMIT
@@ -36,16 +36,10 @@ services:
         value: "1.0.0"
       - key: APP_SECRET_KEY
         generateValue: true
-      - key: TOKEN_ENCRYPTION_KEY
-        sync: false
       - key: CORS_ORIGINS
         value: https://nustmailkr-web.onrender.com
       - key: FRONTEND_URL
         value: https://nustmailkr-web.onrender.com
-      - key: GOOGLE_CLIENT_ID
-        sync: false
-      - key: GOOGLE_CLIENT_SECRET
-        sync: false
       - key: GOOGLE_REDIRECT_URI
         value: https://nustmailkr-api.onrender.com/api/integrations/gmail/callback
 
