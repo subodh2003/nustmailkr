@@ -167,7 +167,7 @@ def test_text_only_experience_requirement_is_enforced():
         job(min_experience_years=None, experience_text="2-4 years of experience"),
     )
     assert result["status"] == "rejected"
-    assert any("requires 2 years" in reason.lower() for reason in result["reasons"])
+    assert any("the listing requires 2." in reason.lower() for reason in result["reasons"])
 
 
 def test_salesforce_company_name_does_not_trigger_sales_role_filter():
