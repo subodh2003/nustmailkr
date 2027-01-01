@@ -198,3 +198,11 @@
   .form-footer .btn{width:100%}
   .draft-buttons{flex-wrap:wrap}
 }
+
+
+.password-field { position:relative; display:flex; align-items:center; }
+.password-field input { width:100%; min-width:0; padding:10px 43px 10px 12px; border:1px solid #e0e5ed; border-radius:6px; background:#fff; color:#29364c; font:inherit; font-weight:400; outline:none; }
+.password-field input:focus { border-color:#8994ed; box-shadow:0 0 0 3px #5868df18; }
+.password-visibility-toggle { position:absolute; right:8px; display:grid; place-items:center; padding:6px; border:0; border-radius:5px; background:transparent; color:#788499; cursor:pointer; line-height:0; }
+.password-visibility-toggle:hover { color:#4f60ce; background:#f0f2fb; }
+.password-visibility-toggle:focus-visible { outline:2px solid #5868df; outline-offset:2px; }
