@@ -77,9 +77,25 @@ def test_profile_is_seeded_and_editable(client: TestClient):
     assert response.status_code == 200
     assert response.json()["full_name"] == ""
 
-    updated = client.put("/api/profile", json={"location": "Pune, Maharashtra"})
+    updated = client.put("/api/profile", json={
+        "full_name": "Test Candidate",
+        "location": "Pune, Maharashtra",
+        "skills": ["Python", "Go"],
+        "github_url": "",
+        "linkedin_url": "",
+        "preferences": {"preferred_roles": ["Backend Developer"]},
+    })
     assert updated.status_code == 200
+    assert updated.json()["full_name"] == "Test Candidate"
     assert updated.json()["location"] == "Pune, Maharashtra"
+    assert updated.json()["github_url"] == ""
+    assert updated.json()["linkedin_url"] == ""
+
+    reloaded = client.get("/api/profile")
+    assert reloaded.status_code == 200
+    assert reloaded.json()["full_name"] == "Test Candidate"
+    assert reloaded.json()["skills"] == ["Python", "Go"]
+    assert reloaded.json()["preferences"]["preferred_roles"] == ["Backend Developer"]
 
 
 def test_job_duplicate_and_application_history(client: TestClient):

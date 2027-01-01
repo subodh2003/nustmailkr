@@ -147,3 +147,29 @@ def test_jobicy_availability_unknown_is_unclear():
     )
     assert result["status"] == "unclear"
     assert any("availability" in reason.lower() for reason in result["reasons"])
+
+
+def test_senior_roles_are_rejected_for_fresher_candidates():
+    for title in (
+        "Senior Software Engineer",
+        "Software Engineer II, Backend",
+        "Cloud Engineering Manager",
+        "Principal Python Developer",
+    ):
+        result = evaluate_job(profile(), job(title=title, experience_text="5+ years"))
+        assert result["status"] == "rejected"
+        assert any("senior" in reason.lower() or "above the fresher" in reason.lower() for reason in result["reasons"])
+
+
+def test_text_only_experience_requirement_is_enforced():
+    result = evaluate_job(
+        profile(),
+        job(min_experience_years=None, experience_text="2-4 years of experience"),
+    )
+    assert result["status"] == "rejected"
+    assert any("the listing requires 2." in reason.lower() for reason in result["reasons"])
+
+
+def test_salesforce_company_name_does_not_trigger_sales_role_filter():
+    result = evaluate_job(profile(), job(title="Software Engineer", company_name="Salesforce"))
+    assert result["status"] == "eligible"

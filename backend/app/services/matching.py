@@ -20,6 +20,11 @@ FRESHER_TERMS = (
     "no experience", "zero experience", "0 years", "0 year",
     "0-1 year", "0 to 1 year", "intern", "internship",
 )
+SENIORITY_TERMS = (
+    "senior", "staff", "principal", "lead", "manager", "director",
+    "vice president", "vp", "head of", "architect", "expert", "smts",
+    "mid level", "mid senior", "experienced professional",
+)
 ALLOWED_STATUSES = {
     "Discovered", "Under Review", "Shortlisted", "Contact Found", "Email Drafted",
     "Email Sent", "Applied", "Follow-up Due", "Interview", "Rejected", "No Response", "Closed",
@@ -28,6 +33,26 @@ ALLOWED_STATUSES = {
 
 def _norm(value: str) -> str:
     return re.sub(r"[^a-z0-9+#.]+", " ", str(value).lower()).strip()
+
+
+def _has_phrase(text: str, phrase: str) -> bool:
+    return f" {phrase.strip()} " in f" {text.strip()} "
+
+
+def _explicit_minimum_experience(text: str) -> float | None:
+    raw_text = re.sub(r"\s+", " ", str(text or "").lower()).strip()
+    if not raw_text:
+        return None
+    patterns = (
+        r"\b(?:at least|minimum(?: of)?|requires?|requiring)\s+(\d+(?:\.\d+)?)\s*(?:years?|yrs?)\b",
+        r"\b(\d+(?:\.\d+)?)\s*(?:[+]|plus)?\s*(?:-|to)\s*\d+(?:\.\d+)?\s*(?:years?|yrs?)\b",
+        r"\b(\d+(?:\.\d+)?)\s*(?:[+]|plus)?\s*(?:years?|yrs?)\s+(?:of\s+)?experience\b",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, raw_text)
+        if match:
+            return float(match.group(1))
+    return None
 
 
 def _list(value: Any) -> list[str]:
@@ -148,12 +173,18 @@ def evaluate_job(profile: CandidateProfile, job: JobListing) -> dict[str, Any]:
     if not work_modes:
         work_modes = {"onsite", "hybrid", "remote"}
 
-    if any(term in title for term in blocked):
+    if any(_has_phrase(title, term) for term in blocked):
         hard_reject = True
         reasons.append("This role category is excluded by the candidate's filters.")
-    elif not any(term in title for term in preferred_roles):
+    elif not any(_has_phrase(title, term) for term in preferred_roles):
         hard_reject = True
         reasons.append("The role title does not match the candidate's selected role families.")
+
+    seniority_text = _norm(f"{job.title} {getattr(job, 'experience_text', '') or ''}")
+    seniority_pattern = r"\b(?:engineer|developer|specialist)\s+(?:ii|iii|iv|2|3|4)\b"
+    if any(_has_phrase(seniority_text, term) for term in map(_norm, SENIORITY_TERMS)) or re.search(seniority_pattern, seniority_text):
+        hard_reject = True
+        reasons.append("The listing is marked senior, experienced or above the fresher level.")
 
     if company in excluded or any(
         company.startswith(name) or name.startswith(company) for name in excluded if company
@@ -199,6 +230,11 @@ def evaluate_job(profile: CandidateProfile, job: JobListing) -> dict[str, Any]:
     max_experience = prefs.get("max_required_experience_years")
     required_experience = getattr(job, "min_experience_years", None)
     candidate_experience = getattr(profile, "total_experience_years", None)
+    text_experience = _explicit_minimum_experience(
+        f"{getattr(job, 'experience_text', '') or ''} {getattr(job, 'description', '') or ''}"
+    )
+    if text_experience is not None:
+        required_experience = max(required_experience or 0, text_experience)
     if required_experience is not None:
         if candidate_experience is None:
             unclear = True

@@ -301,7 +301,13 @@ def update_profile(payload: ProfileUpdate, db: Session = Depends(get_db)):
         if mode not in {"assisted", "automatic"}:
             raise HTTPException(status_code=422, detail="search_mode must be assisted or automatic.")
     for key, value in changes.items():
-        setattr(profile, key, str(value) if key in {"github_url", "linkedin_url"} and value else value)
+        if key in {"github_url", "linkedin_url"}:
+            value = str(value) if value else ""
+        setattr(profile, key, value)
+    # The verified Firebase email is authoritative; it cannot be changed in profile settings.
+    verified_email = current_user_email()
+    if verified_email:
+        profile.email = verified_email
     db.commit()
     db.refresh(profile)
     return profile

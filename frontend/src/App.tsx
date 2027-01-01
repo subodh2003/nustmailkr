@@ -5,8 +5,8 @@ import AccountSettings from "./AccountSettings";
 import AuthGate from "./AuthGate";
 import { auth } from "./firebase";
 
-type Page = "Home" | "Find Jobs" | "Shortlist" | "Outreach" | "Applications" | "Settings";
-const pages: Page[] = ["Home", "Find Jobs", "Shortlist", "Outreach", "Applications", "Settings"];
+type Page = "Home" | "Find Jobs" | "Shortlist" | "Auto Apply" | "Outreach" | "Applications" | "Settings";
+const pages: Page[] = ["Home", "Find Jobs", "Shortlist", "Auto Apply", "Outreach", "Applications", "Settings"];
 const statuses = ["Discovered", "Under Review", "Shortlisted", "Contact Found", "Email Drafted", "Email Sent", "Applied", "Follow-up Due", "Interview", "Rejected", "No Response", "Closed"];
 
 function money(value: number | null) {
@@ -33,6 +33,7 @@ export default function App() {
   const [drafts, setDrafts] = useState<EmailDraft[]>([]);
   const [gmail, setGmail] = useState<GmailStatus | null>(null);
   const [search, setSearch] = useState("");
+  const [showRejected, setShowRejected] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -186,6 +187,53 @@ export default function App() {
     try { await api.updateApplication(id, status); await refresh(); }
     catch (e) { setError(e instanceof Error ? e.message : "Could not update status."); }
   }
+  async function prepareAutoApply(jobId: number) {
+    const job = jobs.find((item) => item.id === jobId);
+    const match = matches.find((item) => item.job.id === jobId)?.match;
+    if (!job || !match || match.status !== "eligible" || !job.active || !job.last_verified_at) {
+      setError("Only active, recently verified eligible jobs can be prepared.");
+      return;
+    }
+    const applyWindow = window.open("about:blank", "_blank");
+    if (!applyWindow) {
+      setError("Allow pop-ups for NustMail to open the employer's application page.");
+      return;
+    }
+    applyWindow.opener = null;
+    const education = profile?.education.map((item) => Object.values(item).filter(Boolean).join(" · ")).join("\n") || "";
+    const experience = profile?.work_experience.map((item) => Object.values(item).filter(Boolean).join(" · ")).join("\n") || "";
+    const projects = profile?.projects.map((item) => Object.values(item).filter(Boolean).join(" · ")).join("\n") || "";
+    const packet = [
+      "CANDIDATE DETAILS",
+      "Name: " + (profile?.full_name || ""),
+      "Email: " + (profile?.email || user?.email || ""),
+      "Phone: " + (profile?.phone || ""),
+      "Location: " + (profile?.location || ""),
+      "Experience (years): " + (profile?.total_experience_years ?? ""),
+      "Skills: " + (profile?.skills || []).join(", "),
+      "GitHub: " + (profile?.github_url || ""),
+      "LinkedIn: " + (profile?.linkedin_url || ""),
+      "EDUCATION",
+      education,
+      "WORK EXPERIENCE",
+      experience,
+      "PROJECTS",
+      projects,
+    ].join("\n");
+    try {
+      const copying = navigator.clipboard.writeText(packet);
+      const existing = applications.some((item) => item.job_id === jobId);
+      const tracking = existing ? Promise.resolve() : api.createApplication(jobId, "Shortlisted");
+      await Promise.all([copying, tracking]);
+      applyWindow.location.href = job.source_url;
+      await refresh();
+      setNotice("Application details copied and the job page opened. Review all answers and submit on the employer's site; NustMail does not bypass employer forms or assessments.");
+    } catch (e) {
+      applyWindow.close();
+      setError(e instanceof Error ? e.message : "Could not prepare this application.");
+    }
+  }
+
   async function connectGmail() {
     setBusy(true); setError("");
     try { const result = await api.gmailConnect(); window.location.assign(result.authorization_url); }
@@ -219,14 +267,19 @@ export default function App() {
     finally { setBusy(false); }
   }
 
+  const matchStatusByJob = new Map(matches.map((item) => [item.job.id, item.match.status]));
+  const rejectedCount = jobs.filter((job) => matchStatusByJob.get(job.id) === "rejected").length;
   const visibleJobs = jobs.filter((job) => {
     const q = search.toLowerCase();
-    return !q || (job.title + " " + job.company_name + " " + job.location).toLowerCase().includes(q);
+    const textMatches = !q || (job.title + " " + job.company_name + " " + job.location).toLowerCase().includes(q);
+    const suitable = showRejected || matchStatusByJob.get(job.id) !== "rejected";
+    return textMatches && suitable;
   });
   const titles: Record<Page, string> = {
     Home: "Your job search at a glance.",
     "Find Jobs": "Discover openings that match your profile and preferences.",
     Shortlist: "See the roles that match your preferences.",
+    "Auto Apply": "Prepare applications for active, verified matches.",
     Outreach: "Research companies, check contacts and prepare emails.",
     Applications: "Keep track of every opportunity you pursue.",
     Settings: "Update your profile and job preferences.",
@@ -265,7 +318,7 @@ export default function App() {
       <div className="brand"><div className="brand-mark">N</div><div><b>NustMail</b><small>YOUR PRIVATE WORKSPACE</small></div></div>
       <div className="nav-label">MENU</div>
       <nav aria-label="Main navigation">{pages.map((item) => <button key={item} className={"nav-item " + (page === item ? "active" : "")} aria-current={page === item ? "page" : undefined} onClick={() => setPage(item)}>
-        <span className="nav-dot">{item === "Home" ? "⌂" : item === "Find Jobs" ? "⌕" : item === "Shortlist" ? "☆" : item === "Outreach" ? "✉" : item === "Applications" ? "▤" : "⚙"}</span>{item}
+        <span className="nav-dot">{item === "Home" ? "⌂" : item === "Find Jobs" ? "⌕" : item === "Shortlist" ? "☆" : item === "Outreach" ? "✉" : item === "Applications" ? "▤" : item === "Auto Apply" ? "↗" : "⚙"}</span>{item}
         {item === "Applications" && applications.length > 0 && <span className="nav-count">{applications.length}</span>}
         {item === "Outreach" && drafts.some((d) => d.status === "Draft") && <span className="nav-count">{drafts.filter((d) => d.status === "Draft").length}</span>}
       </button>)}</nav>
@@ -316,8 +369,9 @@ export default function App() {
                 <div className="source-board-actions"><Status value={item.enabled ? "Enabled" : "Paused"} /><button className="small-btn" disabled={busy} onClick={() => void toggleBoard(item.id, !item.enabled)}>{item.enabled ? "Pause" : "Enable"}</button><button className="small-btn" disabled={busy} onClick={() => void removeBoard(item.id)}>Remove</button></div>
               </div>)}</div> : <Empty title="No manual boards saved" detail="Automatic discovery does not require you to add any company boards." />}
             </div>
-            <div className="panel table-panel"><div className="panel-head"><div><h2>All discovered jobs</h2><p>{jobs.length} listings collected so far</p></div><input className="search-input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search jobs or companies…" aria-label="Search jobs or companies" /></div><JobTable jobs={visibleJobs} matches={matches} applications={applications} onApply={apply} /></div>
+            <div className="panel table-panel"><div className="panel-head"><div><h2>Relevant jobs</h2><p>{visibleJobs.length} relevant listings shown · {rejectedCount} rejected listings hidden by default.</p></div><div className="heading-actions"><label className="check-setting"><input type="checkbox" checked={showRejected} onChange={(e) => setShowRejected(e.target.checked)} /> Include rejected</label><input className="search-input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search jobs or companies…" aria-label="Search jobs or companies" /></div></div><JobTable jobs={visibleJobs} matches={matches} applications={applications} onApply={apply} /></div>
           </section>}
+          {page === "Auto Apply" && <AutoApplyPage rows={eligible} applications={applications} onPrepare={(id) => void prepareAutoApply(id)} />}
           {page === "Shortlist" && <section className="stack">
             <div className="split-head"><div><h2>Good matches</h2><p>These listings pass the filters you have confirmed.</p></div><span className="count-pill">{eligible.length} matches</span></div>
             <MatchList rows={eligible} applications={applications} onShortlist={shortlist} />
@@ -339,9 +393,14 @@ export default function App() {
           {page === "Applications" && <div className="panel table-panel"><div className="panel-head"><div><h2>Your applications</h2><p>{activeApplications.length} active opportunities · update a status as things move forward.</p></div></div><ApplicationTable applications={applications} onStatus={updateStatus} /></div>}
           {page === "Settings" && profile && <section className="stack">
             <ProfileSettings profile={profile} onSave={async (values) => {
-              setBusy(true);
-              try { const p = await api.updateProfile(values); setProfile(p); setNotice("Your profile and preferences have been saved."); }
-              catch (e) { setError(e instanceof Error ? e.message : "Profile update failed."); }
+              setBusy(true); setError(""); setNotice("");
+              try {
+                const p = await api.updateProfile(values);
+                setProfile(p);
+                const result = await api.evaluateAll();
+                await refresh();
+                setNotice("Profile saved. Refreshed your matches across " + result.evaluated + " listings.");
+              } catch (e) { setError(e instanceof Error ? e.message : "Profile update failed."); }
               finally { setBusy(false); }
             }} busy={busy} />
             <details className="account-details"><summary>Account, email connection and free usage</summary>
@@ -355,6 +414,26 @@ export default function App() {
       </div>
     </main>
   </div>;
+}
+
+function AutoApplyPage({ rows, applications, onPrepare }: {
+  rows: MatchRow[]; applications: Application[]; onPrepare: (id: number) => void;
+}) {
+  const alreadyApplied = new Set(applications.filter((item) => ["Applied", "Rejected", "Closed"].includes(item.status)).map((item) => item.job_id));
+  const ready = rows.filter(({ job }) => job.active && Boolean(job.last_verified_at) && !alreadyApplied.has(job.id));
+  return <section className="stack">
+    <div className="panel">
+      <div className="panel-head"><div><h2>Auto Apply assistant</h2><p>{ready.length} active, verified jobs currently meet your saved eligibility filters.</p></div><span className="count-pill">{ready.length} ready</span></div>
+      <p className="helper-note">Prepare & open copies your saved profile answers, tracks the role, and opens its source application page. You must review the information, attach your resume, answer employer questions and submit yourself. External job sites do not provide one common free application API, so NustMail will not pretend a form was submitted.</p>
+    </div>
+    {ready.length ? <div className="match-grid">{ready.map(({ job, match }) => <article className="match-card" key={job.id}>
+      <div className="match-top"><div className="company-avatar large">{job.company_name.slice(0, 1).toUpperCase()}</div><div className="match-score">{match.score}<small>/100</small></div></div>
+      <h3>{job.title}</h3><p className="company-line">{job.company_name} · {job.remote ? "Remote" : job.location}</p>
+      <div className="tag-row">{job.required_skills.slice(0, 4).map((skill) => <span className="tag" key={skill}>{skill}</span>)}</div>
+      <div className="reason-list">{match.reasons.slice(0, 2).map((reason) => <span key={reason}>• {reason}</span>)}</div>
+      <div className="match-actions"><span><small className="cell-sub">Verified {new Date(job.last_verified_at!).toLocaleDateString()}</small><a href={job.source_url} target="_blank" rel="noreferrer">View listing ↗</a></span><button className="small-btn" onClick={() => onPrepare(job.id)}>Prepare & open</button></div>
+    </article>)}</div> : <div className="panel"><Empty title="No verified jobs ready to apply" detail="Discover fresh jobs or refresh matches. Only active jobs that pass every confirmed profile filter appear here." /></div>}
+  </section>;
 }
 
 function Overview({ profile, jobs, eligible, unclear, applications, drafts, go }: { profile: Profile | null; jobs: Job[]; eligible: MatchRow[]; unclear: MatchRow[]; applications: Application[]; drafts: EmailDraft[]; go: (p: Page) => void }) {

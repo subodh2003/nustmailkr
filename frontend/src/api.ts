@@ -16,7 +16,7 @@ export type Job = {
   company_name: string; location: string; remote: boolean; employment_type: string | null;
   experience_text: string | null; required_skills: string[]; salary_min_monthly_inr: number | null;
   stipend_monthly_inr: number | null; compensation_disclosed: boolean; published_at: string | null;
-  active: boolean;
+  active: boolean; last_verified_at: string | null;
 };
 export type Match = {
   job_id: number; score: number; status: "eligible" | "unclear" | "rejected";
