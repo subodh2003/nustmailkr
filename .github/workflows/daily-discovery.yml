@@ -1,0 +1,45 @@
+name: Daily job-board refresh
+
+on:
+  schedule:
+    - cron: "30 3 * * *" # 09:00 Asia/Kolkata
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-job-board-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Validate deployment settings
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          WORKSPACE_ACCESS_TOKEN: ${{ secrets.WORKSPACE_ACCESS_TOKEN }}
+        run: |
+          test -n "$API_BASE_URL" || (echo "Set the API_BASE_URL Actions variable." && exit 1)
+          test -n "$WORKSPACE_ACCESS_TOKEN" || (echo "Set the WORKSPACE_ACCESS_TOKEN Actions secret." && exit 1)
+      - name: Refresh saved job boards
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          WORKSPACE_ACCESS_TOKEN: ${{ secrets.WORKSPACE_ACCESS_TOKEN }}
+        run: |
+          refresh_result="$(curl --fail-with-body --silent --show-error \
+            --retry 3 --retry-delay 15 --retry-all-errors --max-time 240 \
+            --request POST \
+            --header "Authorization: Bearer ${WORKSPACE_ACCESS_TOKEN}" \
+            --header "Content-Type: application/json" \
+            "${API_BASE_URL%/}/sources/refresh")"
+          printf '%s\n' "$refresh_result"
+          curl --fail-with-body --silent --show-error \
+            --retry 3 --retry-delay 15 --retry-all-errors --max-time 240 \
+            --request POST \
+            --header "Authorization: Bearer ${WORKSPACE_ACCESS_TOKEN}" \
+            --header "Content-Type: application/json" \
+            "${API_BASE_URL%/}/jobs/evaluate-all"
+          python -c 'import json,sys; result=json.loads(sys.argv[1]); print("Boards refreshed:", result.get("refreshed", 0), "| failed:", result.get("failed", 0)); raise SystemExit(1 if result.get("failed", 0) else 0)' "$refresh_result"
