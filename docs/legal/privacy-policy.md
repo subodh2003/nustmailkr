@@ -15,7 +15,7 @@ NustMail is an independently operated online job-search workspace. For privacy r
 **Grievance Officer:** Subodh Wagh  
 **Service:** NustMail
 
-The Grievance Officer is the individual operator. For a grievance, email the address above with the subject **NustMail Grievance**. We acknowledge grievances within 24 hours and seek to resolve them within seven days, subject to any shorter legally required period.
+The Grievance Officer is the individual operator. For a grievance, email the address above with the subject **NustMail Grievance**. We acknowledge grievances within 24 hours and resolve them within seven days, subject to any shorter legally required period.
 
 ## 2. Information NustMail processes
 
