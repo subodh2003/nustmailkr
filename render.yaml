@@ -3,20 +3,27 @@ services:
     name: nustmailkr-api
     runtime: docker
     plan: free
+    region: singapore
     dockerfilePath: ./backend/Dockerfile
     dockerContext: .
     healthCheckPath: /health
     envVars:
       - key: APP_ENV
         value: production
+      - key: APP_NAME
+        value: NustMail
       - key: DATABASE_URL
         sync: false
       - key: APP_ACCESS_TOKEN
-        sync: false
+        generateValue: true
       - key: FIREBASE_PROJECT_ID
         sync: false
       - key: FREE_DAILY_EMAIL_LIMIT
         value: "5"
+      - key: FREE_AI_DAILY_LIMIT
+        value: "0"
+      - key: FREE_SAVED_BOARD_LIMIT
+        value: "10"
       - key: FREE_ACTIVE_APPLICATION_LIMIT
         value: "50"
       - key: FREE_ACCOUNT_RESUME_STORAGE_LIMIT_BYTES
@@ -24,21 +31,15 @@ services:
       - key: FIREBASE_SERVICE_ACCOUNT_JSON
         sync: false
       - key: TERMS_VERSION
-        sync: false
+        value: "1.0.0"
       - key: PRIVACY_VERSION
-        sync: false
+        value: "1.0.0"
       - key: APP_SECRET_KEY
         generateValue: true
-      - key: TOKEN_ENCRYPTION_KEY
-        sync: false
       - key: CORS_ORIGINS
         value: https://nustmailkr-web.onrender.com
       - key: FRONTEND_URL
         value: https://nustmailkr-web.onrender.com
-      - key: GOOGLE_CLIENT_ID
-        sync: false
-      - key: GOOGLE_CLIENT_SECRET
-        sync: false
       - key: GOOGLE_REDIRECT_URI
         value: https://nustmailkr-api.onrender.com/api/integrations/gmail/callback
 
@@ -62,9 +63,9 @@ services:
       - key: VITE_FIREBASE_APP_ID
         sync: false
       - key: VITE_TERMS_VERSION
-        sync: false
+        value: "1.0.0"
       - key: VITE_PRIVACY_VERSION
-        sync: false
+        value: "1.0.0"
     routes:
       - type: rewrite
         source: /*
