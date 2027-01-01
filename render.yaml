@@ -37,11 +37,11 @@ services:
       - key: APP_SECRET_KEY
         generateValue: true
       - key: CORS_ORIGINS
-        value: https://nustmailkr-web.onrender.com
+        value: https://nustmailkr-web-bwsv.onrender.com
       - key: FRONTEND_URL
         value: https://nustmailkr-web.onrender.com
       - key: GOOGLE_REDIRECT_URI
-        value: https://nustmailkr-api.onrender.com/api/integrations/gmail/callback
+        value: https://nustmailkr-api-bwsv.onrender.com/api/integrations/gmail/callback
 
   - type: web
     name: nustmailkr-web
