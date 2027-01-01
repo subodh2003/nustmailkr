@@ -16,7 +16,7 @@ NustMail is an independently operated online job-search workspace. It is current
 
 The Grievance Officer is the individual operator of NustMail. Send a grievance by email with the subject line **NustMail Grievance**. Include the email address associated with your account, a clear description of the issue and any relevant NustMail page or record identifier. Do not send passwords, OAuth tokens or unnecessary copies of identity documents.
 
-We acknowledge grievances within 24 hours and seek to resolve them within seven days of receipt. Where applicable law requires a shorter period for a particular report, that period will apply.
+We acknowledge grievances within 24 hours and resolve them within seven days of receipt. Where applicable law requires a shorter period for a particular report, that period will apply.
 
 ## 2. What NustMail provides
 
