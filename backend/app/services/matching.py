@@ -45,8 +45,8 @@ def _explicit_minimum_experience(text: str) -> float | None:
         return None
     patterns = (
         r"\b(?:at least|minimum(?: of)?|requires?|requiring)\s+(\d+(?:\.\d+)?)\s*(?:years?|yrs?)\b",
-        r"\b(\d+(?:\.\d+)?)\s*(?:\\+|plus)?\s*(?:-|to)\s*\d+(?:\.\d+)?\s*(?:years?|yrs?)\b",
-        r"\b(\d+(?:\.\d+)?)\s*(?:\\+|plus)?\s*(?:years?|yrs?)\s+(?:of\s+)?experience\b",
+        r"\b(\d+(?:\.\d+)?)\s*(?:[+]|plus)?\s*(?:-|to)\s*\d+(?:\.\d+)?\s*(?:years?|yrs?)\b",
+        r"\b(\d+(?:\.\d+)?)\s*(?:[+]|plus)?\s*(?:years?|yrs?)\s+(?:of\s+)?experience\b",
     )
     for pattern in patterns:
         match = re.search(pattern, normalized)
