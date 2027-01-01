@@ -124,5 +124,7 @@ export default function AuthGate({ user, ready, error, onRefresh }: Props) {
       {mode === "signin" && <><button type="button" className="text-btn" onClick={() => setMode("signup")}>Create account</button><button type="button" className="text-btn" onClick={() => setMode("reset")}>Forgot password?</button></>}
     </div>
     <small>Free access only. No payment method, paid fallback or automatic upgrade.</small>
+    <small><a href="/legal/terms-of-service.html" target="_blank" rel="noreferrer">Terms</a> · <a href="/legal/privacy-policy.html" target="_blank" rel="noreferrer">Privacy</a> · <a href="/legal/grievance-redressal.html" target="_blank" rel="noreferrer">Grievance Redressal</a></small>
+    <small>Grievance Officer: Subodh Wagh · <a href="mailto:nustmail.support@gmail.com">nustmail.support@gmail.com</a></small>
   </form></div>;
 }
