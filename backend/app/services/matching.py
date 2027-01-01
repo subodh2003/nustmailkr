@@ -44,9 +44,9 @@ def _explicit_minimum_experience(text: str) -> float | None:
     if not normalized:
         return None
     patterns = (
-        r"\\b(?:at least|minimum(?: of)?|requires?|requiring)\\s+(\\d+(?:\\.\\d+)?)\\s*(?:years?|yrs?)\\b",
-        r"\\b(\\d+(?:\\.\\d+)?)\\s*(?:\\+|plus)?\\s*(?:-|to)\\s*\\d+(?:\\.\\d+)?\\s*(?:years?|yrs?)\\b",
-        r"\\b(\\d+(?:\\.\\d+)?)\\s*(?:\\+|plus)?\\s*(?:years?|yrs?)\\s+(?:of\\s+)?experience\\b",
+        r"\b(?:at least|minimum(?: of)?|requires?|requiring)\s+(\d+(?:\.\d+)?)\s*(?:years?|yrs?)\b",
+        r"\b(\d+(?:\.\d+)?)\s*(?:\\+|plus)?\s*(?:-|to)\s*\d+(?:\.\d+)?\s*(?:years?|yrs?)\b",
+        r"\b(\d+(?:\.\d+)?)\s*(?:\\+|plus)?\s*(?:years?|yrs?)\s+(?:of\s+)?experience\b",
     )
     for pattern in patterns:
         match = re.search(pattern, normalized)
@@ -181,7 +181,7 @@ def evaluate_job(profile: CandidateProfile, job: JobListing) -> dict[str, Any]:
         reasons.append("The role title does not match the candidate's selected role families.")
 
     seniority_text = _norm(f"{job.title} {getattr(job, 'experience_text', '') or ''}")
-    seniority_pattern = r"\\b(?:engineer|developer|specialist)\\s+(?:ii|iii|iv|2|3|4)\\b"
+    seniority_pattern = r"\b(?:engineer|developer|specialist)\s+(?:ii|iii|iv|2|3|4)\b"
     if any(_has_phrase(seniority_text, term) for term in map(_norm, SENIORITY_TERMS)) or re.search(seniority_pattern, seniority_text):
         hard_reject = True
         reasons.append("The listing is marked senior, experienced or above the fresher level.")
