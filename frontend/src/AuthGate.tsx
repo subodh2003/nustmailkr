@@ -18,6 +18,7 @@ export default function AuthGate({ user, ready, error, onRefresh }: Props) {
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const [adultConfirmed, setAdultConfirmed] = useState(false);
   const [previewAcknowledged, setPreviewAcknowledged] = useState(false);
@@ -98,7 +99,40 @@ export default function AuthGate({ user, ready, error, onRefresh }: Props) {
     <p>Keep your job search, applications and email history private to your account.</p>
     {error && <div className="alert alert-error">{error}</div>}{formError && <div className="alert alert-error">{formError}</div>}{message && <div className="alert alert-success">{message}</div>}
     <label>Email address<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label>
-    {mode !== "reset" && <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} autoComplete={mode === "signup" ? "new-password" : "current-password"} required /></label>}
+    {mode !== "reset" && <label>Password
+      <span className="password-field">
+        <input
+          type={showPassword ? "text" : "password"}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          minLength={8}
+          autoComplete={mode === "signup" ? "new-password" : "current-password"}
+          required
+        />
+        <button
+          className="password-visibility-toggle"
+          type="button"
+          onClick={() => setShowPassword((visible) => !visible)}
+          aria-label={showPassword ? "Hide password" : "Show password"}
+          aria-pressed={showPassword}
+          title={showPassword ? "Hide password" : "Show password"}
+        >
+          {showPassword ? (
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="m3 3 18 18" />
+              <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+              <path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c6.1 0 9.5 7 9.5 7a16.8 16.8 0 0 1-3.1 3.9" />
+              <path d="M6.6 6.6A17.2 17.2 0 0 0 2.5 12s3.4 7 9.5 7c1.3 0 2.5-.3 3.6-.8" />
+            </svg>
+          ) : (
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z" />
+              <circle cx="12" cy="12" r="2.5" />
+            </svg>
+          )}
+        </button>
+      </span>
+    </label>}
     {mode === "signup" && <>
       <label className="consent-check"><input type="checkbox" checked={adultConfirmed} onChange={(e) => setAdultConfirmed(e.target.checked)} />
         <span>I confirm that I am at least 18 years old.</span>
