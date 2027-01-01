@@ -206,3 +206,27 @@
 .password-visibility-toggle { position:absolute; right:8px; display:grid; place-items:center; padding:6px; border:0; border-radius:5px; background:transparent; color:#788499; cursor:pointer; line-height:0; }
 .password-visibility-toggle:hover { color:#4f60ce; background:#f0f2fb; }
 .password-visibility-toggle:focus-visible { outline:2px solid #5868df; outline-offset:2px; }
+
+
+/* Structured education and project profile entries */
+.required-marker{display:inline-block;margin-left:3px;color:#d34d55;font-weight:800}
+.required-legend{margin:0 0 12px;color:#7a8595;font-size:10px}
+.required-legend span{color:#d34d55;font-weight:800}
+.entry-section{display:grid;gap:12px;margin-top:20px}
+.entry-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.entry-section-head h3{margin:0;color:#26344a;font-size:13px}
+.entry-section-head p{margin:4px 0 0;color:#8b96a5;font-size:10px;line-height:1.5}
+.profile-entry-card{display:grid;gap:15px;padding:16px;border:1px solid #e8ecf2;border-radius:10px;background:#fbfcfe}
+.profile-entry-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:9px;border-bottom:1px solid #edf0f4}
+.profile-entry-head b{font-size:11px;color:#35435a}
+.entry-remove{border:0;background:transparent;color:#b34f5b;font-size:10px;font-weight:700;cursor:pointer}
+.entry-remove:hover{text-decoration:underline}
+.entry-empty{padding:18px;border:1px dashed #dbe1eb;border-radius:9px;color:#8b96a5;font-size:11px;text-align:center}
+.experience-entry-field{margin-top:20px}
+.form-grid select{width:100%;border:1px solid #e0e5ed;background:#fff;border-radius:6px;padding:9px 10px;font-size:11px;outline:none;color:#29364c}
+.form-grid input:focus,.form-grid textarea:focus,.form-grid select:focus{border-color:#8994ed;box-shadow:0 0 0 3px #5868df18}
+@media(max-width:720px){
+  .entry-section-head{align-items:flex-start;flex-direction:column}
+  .entry-section-head>.btn{width:100%}
+  .profile-entry-card{padding:12px}
+}
