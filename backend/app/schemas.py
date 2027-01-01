@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
 
 class ProfileUpdate(BaseModel):
@@ -18,6 +18,13 @@ class ProfileUpdate(BaseModel):
     github_url: HttpUrl | None = None
     linkedin_url: HttpUrl | None = None
     preferences: dict[str, Any] | None = None
+
+    @field_validator("github_url", "linkedin_url", mode="before")
+    @classmethod
+    def empty_profile_urls_are_optional(cls, value):
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
 
 class ProfileRead(BaseModel):
